@@ -526,6 +526,55 @@ def simulate_heat(path: str, extra_heat_kw: dict[str, float] | None = None,
 
 
 @mcp.tool()
+def heat_stress(path: str, resistance_scale: dict[str, float] | None = None,
+                fans_off: list[str] | None = None, fan_speed: dict[str, float] | None = None,
+                airflow: str = "saved", extra_heat_kw: dict[str, float] | None = None,
+                surface_temp: float | None = None, wbgt_limit: float | None = None,
+                limit: int = 30) -> dict:
+    """EXPERIMENTAL. Heat stress in every airway carrying air: approximate Thermal Work
+    Limit (W/m2) with its zone (unrestricted > 220, acclimatisation 140-220, buffer
+    115-140, withdrawal < 115; Brake & Bates) and WBGT (0.7 wet bulb + 0.3 dry bulb), from
+    the simulate_heat temperatures and the airway velocity. Same airflow and heat options as
+    simulate_heat. TWL is a steady heat balance in the spirit of Brake & Bates, not their
+    published iterative model."""
+    from . import stress
+    m = _load(path)
+    flow = _flows(m, resistance_scale, fans_off, fan_speed, airflow)
+    extra = {str(k): float(v) for k, v in (extra_heat_kw or {}).items()}
+    t = thermo.temperatures(m, flow, extra, surface_temp)
+    items = stress.assess(m, t, flow, wbgt_limit)
+    zones: dict[str, int] = {}
+    for i in items:
+        zones[i["twl_zone"]] = zones.get(i["twl_zone"], 0) + 1
+    out = {"airways": len(items), "airflow": _flow_label(flow, airflow), "by_zone": zones,
+           "lowest_twl": items[:limit],
+           "note": "TWL approximate (light clothing, acclimatised, skin 35.5 C); WBGT "
+                   "without radiant load"}
+    if wbgt_limit is not None:
+        out["over_wbgt_limit"] = sum(1 for i in items if i["over_wbgt_limit"])
+    return out
+
+
+@mcp.tool()
+def cooling_required(path: str, cooler_unique_no: str, target_unique_nos: list[str],
+                     target_wet_bulb: float, resistance_scale: dict[str, float] | None = None,
+                     fans_off: list[str] | None = None, fan_speed: dict[str, float] | None = None,
+                     airflow: str = "saved", surface_temp: float | None = None,
+                     extra_heat_kw: dict[str, float] | None = None) -> dict:
+    """EXPERIMENTAL. Cooling (kW and tons of refrigeration) placed in one airway that brings
+    the wet bulb leaving the target airways down to target_wet_bulb (deg C), solved on the
+    simulate_heat network. Sensible cooling only (no condensation), so the real plant duty
+    is higher; rock heat is not re-balanced."""
+    from . import stress
+    m = _load(path)
+    flow = _flows(m, resistance_scale, fans_off, fan_speed, airflow)
+    return stress.cooling_required(m, str(cooler_unique_no), [str(u) for u in target_unique_nos],
+                                   float(target_wet_bulb), flow, surface_temp,
+                                   extra_heat_kw={str(k): float(v) for k, v in
+                                                  (extra_heat_kw or {}).items()})
+
+
+@mcp.tool()
 def contaminant_spread(path: str, sources: dict[str, float] | None = None,
                        resistance_scale: dict[str, float] | None = None,
                        fans_off: list[str] | None = None, fan_speed: dict[str, float] | None = None,
