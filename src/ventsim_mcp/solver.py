@@ -142,8 +142,12 @@ def _flow(dp, R, ps_fn, n, qfix=None):
 
 def solve(model: vsm.Model, resistance_scale: dict[str, float] | None = None,
           fans_off: set[str] | None = None, use_nvp: bool = True, iterations: int = 100, tol: float = 5e-3,
-          fan_speed: dict[str, float] | None = None, compressible: bool = False):
+          fan_speed: dict[str, float] | None = None, compressible: bool = False,
+          nvp_delta: dict[str, float] | None = None):
     """fan_speed: Unique No -> new speed in % of the curve's speed (affinity laws).
+
+    nvp_delta: Unique No -> change of natural ventilation pressure (Pa, end 1 -> end 2)
+    added to the frozen value, e.g. from a heat change (natural.heat_coupled).
 
     compressible: like Ventsim's 'Compressible Airflows' setting. Each airway's density
     follows its absolute pressure (deeper air is denser), mass flow is balanced at the
@@ -255,6 +259,8 @@ def solve(model: vsm.Model, resistance_scale: dict[str, float] | None = None,
         # volume. Keep each airway's saved density and balance mass flow at the nodes.
         q_s, mf = model.num(r, "Quantity"), model.num(r, "Dry Massflow")
         dens.append(mf / q_s if q_s and mf and 0.3 < mf / q_s < 3 else rho)
+        if nvp_delta:
+            nvp += nvp_delta.get(uid, 0.0)
         br.append((a, b, R, curve, n, uid, a, b, r, qfix, nvp))
     N = (max(max(e) for e in ends) + 1) if ends else 0
     P = np.zeros(N)
@@ -272,7 +278,8 @@ def solve(model: vsm.Model, resistance_scale: dict[str, float] | None = None,
         if ea == eb or qf is not None:
             continue
         q = model.num(r, "Quantity")
-        drop = R0 * q * abs(q) - (c0(q / n)[0] if c0 else 0.0) - nv  # = P_i - P_j
+        nv0 = nv - (nvp_delta or {}).get(uid, 0.0)  # boundary held for the saved state
+        drop = R0 * q * abs(q) - (c0(q / n)[0] if c0 else 0.0) - nv0  # = P_i - P_j
         if ea:
             P[i] = P[j] + drop
         else:

@@ -993,6 +993,58 @@ def blast_clearance(path: str, face_unique_nos: list[str], fume_m3: float,
 
 
 @mcp.tool()
+def heat_airflow_coupled(path: str, extra_heat_kw: dict[str, float] | None = None,
+                         resistance_scale: dict[str, float] | None = None,
+                         fans_off: list[str] | None = None,
+                         fan_speed: dict[str, float] | None = None,
+                         surface_temp: float | None = None, limit: int = 30) -> dict:
+    """EXPERIMENTAL. Airflow and heat solved together: a heat change (extra_heat_kw, a fire,
+    cooling as negative kW, or an airflow change) changes the air density and with it the
+    natural ventilation pressure in every inclined airway (g * dz * delta rho); the airflow
+    is re-solved until it settles. Returns the airways whose flow changed most against the
+    frozen-NVP what_if answer, reversed airways and any airways that keep swinging."""
+    from . import natural
+    m = _load(path)
+    r = natural.heat_coupled(m, {str(k): float(v) for k, v in (extra_heat_kw or {}).items()},
+                             {str(k): float(v) for k, v in (resistance_scale or {}).items()},
+                             {str(u) for u in (fans_off or [])},
+                             {str(k): float(v) for k, v in (fan_speed or {}).items()},
+                             surface_temp)
+    return natural.summarise(m, r, limit)
+
+
+@mcp.tool()
+def fire_scenario(path: str, fire_unique_no: str, heat_kw: float, co_m3s: float = 0.0,
+                  smoke_m3s: float = 0.0, duration_s: float = 1800.0,
+                  threshold_ppm: float = 25.0, limit: int = 20) -> dict:
+    """EXPERIMENTAL, simplified fire (not VentFIRE). A steady fire of heat_kw in one airway:
+    the airflow is re-solved with the buoyancy it creates (heat_airflow_coupled), airways
+    that reverse are listed, and CO (co_m3s of pure gas, e.g. heat_kw x yield) and/or smoke
+    is carried in time over the new airflow (contaminant_transient) from t = 0. Returns the
+    airflow change, reversals, the hottest airways and when CO reaches threshold_ppm where.
+    No fire growth, oxygen limit, throttling of hot air or smoke layering."""
+    from . import natural, transient
+    m = _load(path)
+    uid = str(fire_unique_no)
+    res = natural.heat_coupled(m, {uid: float(heat_kw)})
+    air = natural.summarise(m, res, limit)
+    rows = {m.value(r, "Unique No"): r for r in m.rows()}
+    hot = sorted(res["temperatures"].items(), key=lambda kv: -kv[1]["t_out"])[:limit]
+    out = {"fire": uid, "heat_kw": heat_kw, "airflow": air,
+           "hottest": [{"Unique No": u, "Branch Name": m.value(rows[u], "Branch Name"),
+                        "temp_out_C": round(d["t_out"], 1)} for u, d in hot]}
+    gas = float(co_m3s) + float(smoke_m3s)
+    if gas > 0:
+        sm = transient.simulate(m, res["flow"], [{"airway": uid, "rate_m3s": gas}],
+                                duration_s=duration_s, threshold_ppm=threshold_ppm,
+                                dispersion=0.3)
+        sm.pop("history_ppm", None)
+        sm.pop("history_time_s", None)
+        out["smoke"] = sm
+    return out
+
+
+@mcp.tool()
 def diesel_exhaust(path: str, emission_g_per_kwh: float, load_factor: float = 1.0,
                    air_per_kw_m3s: float = 0.06, limit: int = 30) -> dict:
     """EXPERIMENTAL, not compared with Ventsim. Diesel particulate (DPM) concentration from

@@ -35,6 +35,8 @@ repository). New results: use the "Validation result" issue form.
 | `contaminant_spread`, `radon_steady`, `diesel_exhaust` | mixing at junctions | hand | exact |
 | `contaminant_transient` | Tutorial1, release in airway 1, plug flow | against `contaminant_arrival` | half-concentration front of 130 airways at the arrival time plus half the source airway's travel time (release spread along it), within 5 s at the 95th percentile |
 | `contaminant_transient` | steady limit G/Q, junction mixing | hand | within 0.1 % |
+| `heat_airflow_coupled` | unchanged models (Fire, InclinedHeatMine, Natural Ventilation Effects) | reading | reproduces the frozen-NVP airflow (<= 0.0001 m3/s) |
+| `heat_airflow_coupled` | saved NVP against g dz (rho - rho_ref) | reading | fits with one reference density per model (CoalMine mean residual 0.1 Pa); only the change is applied. Not yet compared with a Ventsim heat re-run; weak-flow airways can keep swinging and are reported |
 | `escape_routes` | saved route flags | reading | 3262 / 3262 |
 
 ## Tools without a Ventsim counterpart check
