@@ -32,7 +32,7 @@ Check the tools that exist against Ventsim before adding more physics.
 | #27 | More before/after pairs for `bench/predict.py` | yes |
 | #28 | `.vsm` files from other Ventsim versions | a file from that version |
 | #29 | Fan pressure at the duty point (~0.7 % median) | no |
-| #44 | Example prompts and outputs for every tool | no |
+| #44 | Example prompts and outputs for every tool (prompts done in 0.16) | no |
 | #45 | Lint and a synthetic-network benchmark in CI (done in 0.15) | no |
 | #46 | Validation report page (done in 0.15) | no |
 
@@ -52,11 +52,11 @@ Check the tools that exist against Ventsim before adding more physics.
 | #31 | Speed up the solver on large models | solver |
 | #35 | Transient fire: heat release, throttling, flow reversal (after #34) (steady simplification `fire_scenario` in 0.16; growth and throttling open) | heat & gas |
 | #36 | Rock heat: wet rock and rock age | heat & gas |
-| #37 | `shortest_path`: horizontal, duct-free, follow-airflow modes | tools |
-| #38 | `goal_seek`: resistance / regulator, velocity / pressure (resistance and velocity done in 0.15; pressure open) | tools |
-| #39 | `sensitivity`: heat mode | tools |
+| #37 | `shortest_path`: horizontal, duct-free, follow-airflow modes (done in 0.16) | tools |
+| #38 | `goal_seek`: resistance / regulator, velocity / pressure (done: resistance mode with airflow, velocity and pressure targets) | tools |
+| #39 | `sensitivity`: heat mode (done in 0.16) | tools |
 | #40 | `radon_steady`: progeny and dose units | tools |
-| #41 | Import airways from DXF | tools |
+| #41 | Import airways from DXF (done in 0.16) | tools |
 | #42 | Compare survey measurements (VentLOG / CSV) with the model (done in 0.15) | tools |
 | #43 | Airway size economics (NPV) (done in 0.15) | tools |
 

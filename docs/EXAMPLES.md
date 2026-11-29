@@ -1,0 +1,86 @@
+# Example prompts
+
+One prompt per tool, as you would type it to an assistant that has ventsim-mcp connected.
+Paths and Unique Nos are placeholders; replace them with your own. Tools marked
+experimental in the README return a `note` that says what they leave out.
+
+## Reading the model
+
+| Tool | Prompt |
+|---|---|
+| `model_summary` | "Summarise `C:/mines/north.vsm`: airways, fans, total length, Ventsim version." |
+| `list_airways` | "List the 20 airways with the highest velocity in north.vsm, in imperial units." |
+| `get_airway` | "Show every field of airway 412 in north.vsm." |
+| `list_fans` | "Which fans are in north.vsm and what curves do they use?" |
+| `list_stages` | "Which stages does north.vsm have, and which one was simulated?" |
+| `hvac_layout` | "Read the rooms and doors of HVACDemo.vsm." |
+| `export_csv` | "Export the airway table of north.vsm to CSV." |
+| `compare_models` | "What changed between north.vsm and north_v2.vsm?" |
+
+## Checks
+
+| Tool | Prompt |
+|---|---|
+| `check_flow_balance` | "Are there junctions in north.vsm where airflow does not balance?" |
+| `velocity_check` | "Which airways are above 6 m/s or below 0.3 m/s?" |
+| `fan_summary` | "Total fan power and airflow by fan model." |
+| `fan_duty_check` | "Are any fans running near stall or off their curve?" |
+| `model_check` | "Run Ventsim's model warnings: duplicates, loose ends, blocked fans." |
+| `fix_model` | "Write a fixed copy of north.vsm with the safe fixes applied." |
+| `compliance_check` | "Check minimum and maximum velocities and airflow per diesel kW." |
+| `recirculation_check` | "Is any air recirculating through a fan in north.vsm?" |
+| `compare_survey` | "Compare the readings in `survey_march.csv` with the model and flag anything more than 10 % off." |
+
+## Airflow
+
+| Tool | Prompt |
+|---|---|
+| `what_if` | "If airway 230 is closed and fan 12 runs at 85 %, how does the airflow change?" |
+| `simulate_airflow` | "Simulate north.vsm from its inputs (no saved results) and compare." |
+| `trace_airflow` | "Where does the air entering at airway 1 go?" |
+| `size_regulator` | "Size a regulator in airway 305 so it carries 25 m3/s." |
+| `goal_seek` | "What speed must fan 12 run at to give 40 m3/s in airway 518?" |
+| `goal_seek_regulator` | "What regulator in 305 gives 1.5 m/s in airway 518?" / "...a 300 Pa drop across 305?" |
+| `optimize_fans_tool` | "Find fan speeds that meet the required airflows with the least power." |
+| `calibrate_airflow` | "Fit resistances so the model matches these readings: 101 = 42, 230 = 18 m3/s." |
+| `sensitivity` | "How sensitive is the airflow in 518 to +/- 10 % on all resistances?" |
+| `fan_select` | "Pick a fan from the library for 120 m3/s at 2.5 kPa." |
+| `energy_report` | "Yearly fan energy and cost at 0.12 per kWh." |
+| `write_results` | "Write the what_if result with fan 12 at 85 % into a copy Ventsim can open." |
+
+## Heat, gas and fire
+
+| Tool | Prompt |
+|---|---|
+| `simulate_heat` | "Add a 400 kW diesel fleet in airway 610: how hot does the stope get?" |
+| `heat_stress` | "Where is the Thermal Work Limit below 140 W/m2, and the WBGT above 28 C?" |
+| `cooling_required` | "How much cooling in airway 600 keeps the wet bulb leaving 610 and 611 below 27 C?" |
+| `heat_sensitivity` | "How much does the wet bulb in the 20 hottest airways vary with +/- 20 % heat?" |
+| `heat_airflow_coupled` | "With a 3 MW heater in the intake shaft, how does natural ventilation change the airflow?" |
+| `fire_scenario` | "A 5 MW fire in airway 455 producing 0.3 m3/s of CO: which airways reverse and when is 25 ppm CO reached at the refuge?" |
+| `contaminant_spread` | "0.02 m3/s of methane in airway 77: steady concentration downstream." |
+| `contaminant_arrival` | "How long does smoke from airway 455 take to reach every airway?" |
+| `contaminant_transient` | "Release 0.05 m3/s CO in 455 for 10 minutes: peak and clearing time at 610." |
+| `blast_clearance` | "After blasting 400 kg at faces 610 and 611 (0.04 m3 CO/kg), when can we re-enter?" |
+| `diesel_exhaust` | "DPM concentration from the model's diesel engines at 0.1 g/kWh." |
+| `radon_steady` | "Radon from 0.5 Bq/s/m2 exhalation in the ore drives 300-320." |
+
+## Escape and routes
+
+| Tool | Prompt |
+|---|---|
+| `escape_routes` | "Escape route length and time from every workplace to the nearest refuge or exit." |
+| `shortest_path` | "Shortest horizontal route from airway 610 to 12, leaving out ducts under 2 m2." |
+
+## Design and economics
+
+| Tool | Prompt |
+|---|---|
+| `edit_airways` | "In a copy, make airway 230 6 m x 5 m and set its friction factor to 0.010." |
+| `add_airways` | "Add a 300 m drive from the end of 518 to (1200, 850, -420) like airway 518." |
+| `import_dxf` | "Add the airways on layer NEW_DEV of `plan.dxf` to a copy, sized like airway 518." |
+| `export_dxf` | "Export the airways of north.vsm to DXF for AutoCAD." |
+| `render_network` | "Draw a plan of the network coloured by airflow." |
+| `airway_size_economics` | "Economic size of a 1.2 km drive carrying 150 m3/s, widths 4-8 m, 80 per m3." |
+| `duct_leakage` | "800 m of 0.9 m duct, 0.08 m3/s leakage per 100 m at 1 kPa: fan airflow for 10 m3/s at the face." |
+| `fan_upgrade_npv` | "NPV of replacing a 450 kW fan with a 380 kW one over 8 years at 10 %." |
