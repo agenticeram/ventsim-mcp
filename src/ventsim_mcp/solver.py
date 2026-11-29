@@ -435,7 +435,10 @@ def simulate(model: vsm.Model, iterations: int = 200, tol: float = 5e-3,
              resistance_scale: dict[str, float] | None = None, fans_off: set[str] | None = None,
              fan_speed: dict[str, float] | None = None, nvp_from_file: bool = False,
              density_from_file: bool = False, nvp: dict[str, float] | None = None,
-             density: dict[str, float] | None = None, compressible: bool = False) -> dict:
+             density: dict[str, float] | None = None, compressible: bool = False,
+             node_map: dict[int, int] | None = None,
+             extra_links: list[tuple[int, int, float, str]] | None = None,
+             open_nodes: set[int] | None = None) -> dict:
     """Solve the airflow from the model inputs only, without any saved results: airway
     resistance ('Resistance Total'), fan curves at their speed and count, fixed-flow and
     fixed-pressure airways, closed airways ('Resistance Type' 1) and fans switched off.
@@ -448,6 +451,13 @@ def simulate(model: vsm.Model, iterations: int = 200, tol: float = 5e-3,
     mask = vsm.active_mask(model)
     rows = [r for r, k in zip(model.rows(), mask) if k]
     ends = [list(e) for e, k in zip(vsm.node_ids(model), mask) if k]
+    deg0: dict[int, int] = defaultdict(int)
+    for a, b in ends:
+        deg0[a] += 1
+        deg0[b] += 1
+    if node_map:
+        # HVAC: loose duct ends inside a room become that room's node (ids >= base)
+        ends = [[node_map.get(a, a), node_map.get(b, b)] for a, b in ends]
 
     def flags_of(r):
         try:
@@ -463,7 +473,12 @@ def simulate(model: vsm.Model, iterations: int = 200, tol: float = 5e-3,
         return d
 
     deg = degrees()
-    br, open_ = [], set()
+    if extra_links:
+        for a, b, _R, _u in extra_links:
+            deg[a] += 1
+            if b >= 0:
+                deg[b] += 1
+    br, open_ = [], set(open_nodes or ())
     for r, (a, b) in zip(rows, ends):
         uid = model.value(r, "Unique No")
         R = max(model.num(r, "Resistance Total"), 1e-7) * resistance_scale.get(uid, 1.0)
@@ -490,6 +505,10 @@ def simulate(model: vsm.Model, iterations: int = 200, tol: float = 5e-3,
             nv = nvp.get(uid, 0.0)
         br.append((a, b, R, curve, n, uid, a, b, r, qfix, nv))
     N = (max(max(e) for e in ends) + 1) if ends else 0
+    if extra_links:
+        N = max(N, max(max(a, b) for a, b, _R, _u in extra_links) + 1)
+        for a, b, R, u in extra_links:
+            br.append((a, b, max(R, 1e-7), None, 1.0, u, a, b, None, None, 0.0))
     P = np.zeros(N)
     fixed = np.zeros(N, bool)
     for k in open_:
@@ -498,6 +517,9 @@ def simulate(model: vsm.Model, iterations: int = 200, tol: float = 5e-3,
     if density_from_file:
         dens = []
         for b_ in br:
+            if b_[8] is None:
+                dens.append(1.2)
+                continue
             q_s, mf = model.num(b_[8], "Quantity"), model.num(b_[8], "Dry Massflow")
             dens.append(mf / q_s if q_s and mf and 0.3 < mf / q_s < 3 else 1.2)
     if density is not None:

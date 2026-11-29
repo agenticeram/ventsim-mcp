@@ -1219,11 +1219,33 @@ if __name__ == "__main__":
 
 @mcp.tool()
 def hvac_layout(path: str) -> dict:
-    """Read-only. Rooms and doors of an HVAC model (ROOMS and DOORS sections): room count,
-    and for each door the room id it opens into and whether that room exists. HVAC airflow
-    is not solved: the building ducts connect through these rooms and no simulation uses them
-    yet. Field meanings beyond the room link are not verified against Ventsim."""
-    return vsm.hvac_layout(_load(path))
+    """Read-only. Rooms and doors of a building HVAC model (ROOMS and DOORS sections): each
+    room's plan polygon and the loose duct ends inside it, and each door's size and the two
+    rooms it joins (-1 = outside). HVAC airflow through rooms is not solved (see ROADMAP
+    #32); the field readings are inferred from Ventsim's examples, not documented."""
+    from . import hvac
+    m = _load(path)
+    lay = hvac.layout(m)
+    by_room: dict[int, list[int]] = defaultdict(list)
+    for end, room in lay["end_room"].items():
+        by_room[room].append(end)
+    rooms_out = [{"index": r["index"], "origin": [round(v, 3) for v in r["origin"]],
+                  "height_m": r["height"], "corners": len(r["polygon"]),
+                  "duct_ends": len(by_room.get(r["index"], []))} for r in lay["rooms"]]
+    doors_out = []
+    for d in lay["doors"]:
+        try:
+            a, b = hvac.door_rooms(d)
+        except ValueError:
+            a = b = None
+        doors_out.append({"rooms": [a, b], "height_m": d["height"], "width_m": d["width"],
+                          "at": [round(v, 3) for v in d["point"]]})
+    return {"rooms": len(rooms_out), "doors": len(doors_out),
+            "loose_duct_ends": lay["loose_duct_ends"],
+            "duct_ends_in_rooms": len(lay["end_room"]),
+            "corner_offset_reading": lay["offset_reading"],
+            "room_list": rooms_out, "door_list": doors_out,
+            "note": "inferred file layout; airflow through rooms is not simulated"}
 
 
 @mcp.tool()
