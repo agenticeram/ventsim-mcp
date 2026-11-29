@@ -32,7 +32,7 @@ Check the tools that exist against Ventsim before adding more physics.
 | #27 | More before/after pairs for `bench/predict.py` | yes |
 | #28 | `.vsm` files from other Ventsim versions | a file from that version |
 | #29 | Fan pressure at the duty point (~0.7 % median) | no |
-| #44 | Example prompts and outputs for every tool (prompts done in 0.16) | no |
+| #44 | Example prompts and outputs for every tool (prompts done in 0.16.0) | no |
 | #45 | Lint and a synthetic-network benchmark in CI (done in 0.15) | no |
 | #46 | Validation report page (done in 0.15) | no |
 
@@ -42,21 +42,21 @@ Check the tools that exist against Ventsim before adding more physics.
 |---|---|
 | #32 | Solve airflow in HVAC models (rooms and doors) (0.16: rooms, duct ends in rooms and door links read by `hvac_layout`; `hvac.simulate` prototype still 38-117 % off, not a tool) |
 | #33 | Leakage along auxiliary ventilation ducts (standalone `duct_leakage` in 0.15; inside the network open) |
-| #34 | Time-dependent contaminant transport (gas, smoke, DPM) (done in 0.16: steady airflow) |
+| #34 | Time-dependent contaminant transport (gas, smoke, DPM) (done in 0.16.0: steady airflow) |
 
 ### Backlog
 
 | Issue | Task | Area |
 |---|---|---|
-| #30 | Couple natural ventilation with the heat solution (done in 0.16, `heat_airflow_coupled`) | solver |
+| #30 | Couple natural ventilation with the heat solution (done in 0.16.0, `heat_airflow_coupled`) | solver |
 | #31 | Speed up the solver on large models | solver |
 | #35 | Transient fire: heat release, throttling, flow reversal (after #34) (steady simplification `fire_scenario` in 0.16; growth and throttling open) | heat & gas |
 | #36 | Rock heat: wet rock and rock age | heat & gas |
-| #37 | `shortest_path`: horizontal, duct-free, follow-airflow modes (done in 0.16) | tools |
+| #37 | `shortest_path`: horizontal, duct-free, follow-airflow modes (done in 0.16.0) | tools |
 | #38 | `goal_seek`: resistance / regulator, velocity / pressure (done: resistance mode with airflow, velocity and pressure targets) | tools |
-| #39 | `sensitivity`: heat mode (done in 0.16) | tools |
+| #39 | `sensitivity`: heat mode (done in 0.16.0) | tools |
 | #40 | `radon_steady`: progeny and dose units | tools |
-| #41 | Import airways from DXF (done in 0.16) | tools |
+| #41 | Import airways from DXF (done in 0.16.0) | tools |
 | #42 | Compare survey measurements (VentLOG / CSV) with the model (done in 0.15) | tools |
 | #43 | Airway size economics (NPV) (done in 0.15) | tools |
 
