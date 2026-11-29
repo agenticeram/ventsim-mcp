@@ -25,3 +25,43 @@ def export_airways_dxf(model: vsm.Model, out_path: str, layer: str = "VENTSIM_AI
         n += 1
     doc.saveas(out_path)
     return n
+
+
+def read_dxf_segments(dxf_path: str, layers: list[str] | None = None,
+                      min_length: float = 0.1) -> list[tuple[tuple, tuple]]:
+    """Straight segments from LINE, LWPOLYLINE and POLYLINE entities (each polyline vertex
+    pair is one airway), optionally only from the given layers. LWPOLYLINE takes its
+    elevation as Z. Segments shorter than min_length (m) are skipped."""
+    try:
+        import ezdxf
+    except ImportError as e:  # pragma: no cover
+        raise RuntimeError("DXF import needs the optional package ezdxf "
+                           "(pip install ezdxf)") from e
+    doc = ezdxf.readfile(dxf_path)
+    want = {x.lower() for x in layers} if layers else None
+    segs = []
+    for e in doc.modelspace():
+        if want is not None and e.dxf.layer.lower() not in want:
+            continue
+        t = e.dxftype()
+        if t == "LINE":
+            pairs = [(tuple(e.dxf.start), tuple(e.dxf.end))]
+        elif t == "LWPOLYLINE":
+            z = e.dxf.elevation if e.dxf.hasattr("elevation") else 0.0
+            pts = [(x, y, z) for x, y in e.get_points("xy")]
+            if e.closed:
+                pts.append(pts[0])
+            pairs = list(zip(pts, pts[1:]))
+        elif t == "POLYLINE":
+            pts = [tuple(v.dxf.location) for v in e.vertices]
+            if e.is_closed:
+                pts.append(pts[0])
+            pairs = list(zip(pts, pts[1:]))
+        else:
+            continue
+        for a, b in pairs:
+            a = tuple(float(c) for c in (*a, 0.0)[:3])
+            b = tuple(float(c) for c in (*b, 0.0)[:3])
+            if sum((x - y) ** 2 for x, y in zip(a, b)) ** 0.5 >= min_length:
+                segs.append((a, b))
+    return segs

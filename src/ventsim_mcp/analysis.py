@@ -13,17 +13,37 @@ from . import solver, thermo, vsm
 RADON_DECAY = 2.1e-6  # 1/s, Rn-222 (3.82 day half-life); decay along an airway neglected
 
 
-def shortest_path(model: vsm.Model, src: str, dst: str, weight: str = "distance") -> dict:
+def _angle_deg(model: vsm.Model, r: list[str]) -> float:
+    dx = model.num(r, "X2") - model.num(r, "X1")
+    dy = model.num(r, "Y2") - model.num(r, "Y1")
+    dz = model.num(r, "Z2") - model.num(r, "Z1")
+    h = math.hypot(dx, dy)
+    return 90.0 if h == 0 and dz else math.degrees(math.atan2(abs(dz), h))
+
+
+def shortest_path(model: vsm.Model, src: str, dst: str, weight: str = "distance",
+                  mode: str = "any", max_angle_deg: float = 30.0,
+                  min_area_m2: float = 0.0) -> dict:
     """Shortest route between two airways (through their nearest ends) over the simulated
-    stage. weight: 'distance' (Length), 'resistance' (Resistance Total) or 'hops'."""
+    stage. weight: 'distance' (Length), 'resistance' (Resistance Total) or 'hops'.
+    mode: 'any'; 'horizontal' (only airways inclined less than max_angle_deg, Ventsim's
+    Shortest Horizontal uses 30 deg); 'follow_airflow' (only along the airflow direction).
+    min_area_m2 leaves out smaller airways (e.g. vent ducts, as Shortest Distance does)."""
     if weight not in ("distance", "resistance", "hops"):
         raise ValueError("weight must be distance, resistance or hops")
+    if mode not in ("any", "horizontal", "follow_airflow"):
+        raise ValueError("mode must be any, horizontal or follow_airflow")
     net, _N = thermo._network(model, None)
     info = {uid: (r, a, b) for r, uid, a, b, _q in net}
     if src not in info or dst not in info:
         raise ValueError("source or destination airway is not in the simulated stage")
     adj: dict[int, list] = {}
-    for r, uid, a, b, _q in net:
+    for r, uid, a, b, q in net:
+        if uid not in (src, dst):
+            if mode == "horizontal" and _angle_deg(model, r) >= max_angle_deg:
+                continue
+            if min_area_m2 and model.num(r, "Area") < min_area_m2:
+                continue
         if weight == "distance":
             w = model.num(r, "Length")
         elif weight == "resistance":
@@ -31,6 +51,10 @@ def shortest_path(model: vsm.Model, src: str, dst: str, weight: str = "distance"
         else:
             w = 1.0
         w = max(w, 1e-9)
+        if mode == "follow_airflow":
+            u_, v_ = (a, b) if q >= 0 else (b, a)
+            adj.setdefault(u_, []).append((v_, w, uid))
+            continue
         adj.setdefault(a, []).append((b, w, uid))
         adj.setdefault(b, []).append((a, w, uid))
     _rs, sa, sb = info[src]
@@ -69,10 +93,10 @@ def shortest_path(model: vsm.Model, src: str, dst: str, weight: str = "distance"
     seq = list(dict.fromkeys(seq))
     length = sum(model.num(info[u][0], "Length") for u in seq)
     resistance = sum(model.num(info[u][0], "Resistance Total") for u in seq)
-    return {"weight": weight, "airways": seq, "count": len(seq),
+    return {"weight": weight, "mode": mode, "airways": seq, "count": len(seq),
             "length_m": round(length, 2), "resistance_sum": round(resistance, 6),
-            "note": "shortest by the chosen weight over airway ends; Ventsim's menu rules "
-                    "(horizontal-only, duct-free, follow airflow) are not all reproduced"}
+            "note": "shortest by the chosen weight over airway ends; ducts are told apart "
+                    "only by min_area_m2"}
 
 
 def sensitivity(model: vsm.Model, targets: list[str] | None = None, runs: int = 100,
@@ -179,14 +203,14 @@ def radon_steady(model: vsm.Model, surface_bq_s_m2: dict[str, float] | None = No
 
 def goal_seek_regulator(model: vsm.Model, regulator_uid: str, target_uid: str,
                         target_m3s: float | None = None, target_velocity: float | None = None,
-                        factor_min: float = 0.01, factor_max: float = 1e4, tol: float = 0.01,
+                        target_pressure_pa: float | None = None, factor_min: float = 0.01, factor_max: float = 1e4, tol: float = 0.01,
                         max_iter: int = 60) -> dict:
     """Resistance factor on one airway (regulator, door, damper, or an airway being
     resized) that gives the target airflow, or the target velocity (m/s, times the
     airway's area), in another airway (Ventsim's Goal Seek, resistance mode). Bisection on
     log(factor); flow is assumed monotonic in the factor over the bracket."""
-    if (target_m3s is None) == (target_velocity is None):
-        raise ValueError("give exactly one of target_m3s and target_velocity")
+    if sum(x is not None for x in (target_m3s, target_velocity, target_pressure_pa)) != 1:
+        raise ValueError("give exactly one of target_m3s, target_velocity, target_pressure_pa")
     base = solver.solve(model)
     uids = list(base["uid"])
     for u in (regulator_uid, target_uid):
@@ -196,24 +220,30 @@ def goal_seek_regulator(model: vsm.Model, regulator_uid: str, target_uid: str,
     row = next(r for r in model.rows() if model.value(r, "Unique No") == target_uid)
     if target_velocity is not None:
         target_m3s = abs(target_velocity) * model.num(row, "Area")
-    target = abs(float(target_m3s))
+    pressure = target_pressure_pa is not None
+    target = abs(float(target_pressure_pa if pressure else target_m3s))
+    tol_ = tol * 10 if pressure else tol
 
     def flow(log_f: float) -> float:
         s = solver.solve(model, resistance_scale={regulator_uid: 10 ** log_f})
-        return abs(float(s["Q"][k]))
+        q = float(s["Q"][k])
+        if pressure:  # frictional / regulator pressure drop across the target airway
+            return abs(s["branches"][k][2] * q * q)
+        return abs(q)
 
     lo, hi = math.log10(factor_min), math.log10(factor_max)
     f_lo, f_hi = flow(lo), flow(hi)
     if not (min(f_lo, f_hi) <= target <= max(f_lo, f_hi)):
-        raise ValueError(f"target {target:.3f} m3/s is outside the flow range "
-                         f"{min(f_lo, f_hi):.3f}-{max(f_lo, f_hi):.3f} m3/s for resistance "
+        unit = "Pa" if pressure else "m3/s"
+        raise ValueError(f"target {target:.3f} {unit} is outside the range "
+                         f"{min(f_lo, f_hi):.3f}-{max(f_lo, f_hi):.3f} {unit} for resistance "
                          f"factors {factor_min}-{factor_max}")
     rising = f_hi > f_lo
     it, mid, f_mid = 0, lo, f_lo
     for it in range(1, max_iter + 1):
         mid = 0.5 * (lo + hi)
         f_mid = flow(mid)
-        if abs(f_mid - target) <= tol:
+        if abs(f_mid - target) <= tol_:
             break
         if (f_mid < target) == rising:
             lo = mid
@@ -222,10 +252,48 @@ def goal_seek_regulator(model: vsm.Model, regulator_uid: str, target_uid: str,
     factor = 10 ** mid
     rrow = next(r for r in model.rows() if model.value(r, "Unique No") == regulator_uid)
     r0 = model.num(rrow, "Resistance Total")
+    unit = "pa" if pressure else "m3s"
     return {"regulator": regulator_uid, "target_airway": target_uid,
-            "target_m3s": round(target, 4), "achieved_m3s": round(f_mid, 4),
+            f"target_{unit}": round(target, 4), f"achieved_{unit}": round(f_mid, 4),
             "resistance_factor": round(factor, 5), "resistance_before": r0,
             "resistance_after": round(r0 * factor, 6), "iterations": it,
-            "converged": abs(f_mid - target) <= tol,
+            "converged": abs(f_mid - target) <= tol_,
             "note": "not saved; apply with edit_airways (kFactor or Resistance) and confirm in "
                     "Ventsim. A factor below 1 means the airway must be opened up"}
+
+
+def heat_sensitivity(model: vsm.Model, targets: list[str] | None = None, runs: int = 50,
+                     spread_pct: float = 20.0, seed: int = 1) -> dict:
+    """Monte Carlo on heat: each airway's heat input (as simulate_heat reads it) is
+    multiplied by a uniform factor in 1 +/- spread_pct %, temperatures re-mixed, and the
+    leaving wet and dry bulb statistics reported for the target airways (default: the 20
+    hottest by wet bulb). Airflow is held."""
+    if runs < 2 or runs > 1000:
+        raise ValueError("runs must be between 2 and 1000")
+    rng = random.Random(seed)
+    base = thermo.temperatures(model)
+    uids = [u for u, d in base.items() if d["heat_kw"]]
+    tgt = targets or sorted((u for u, d in base.items() if d["massflow"] > 0.5),
+                            key=lambda u: -base[u]["wb_out"])[:20]
+    for t in tgt:
+        if t not in base:
+            raise ValueError(f"airway {t} is not in the simulated stage")
+    wb: dict[str, list[float]] = {t: [] for t in tgt}
+    db: dict[str, list[float]] = {t: [] for t in tgt}
+    for _ in range(runs):
+        extra = {u: base[u]["heat_kw"] * rng.uniform(-spread_pct, spread_pct) / 100.0
+                 for u in uids}
+        t_ = thermo.temperatures(model, None, extra)
+        for t in tgt:
+            wb[t].append(t_[t]["wb_out"])
+            db[t].append(t_[t]["t_out"])
+    out = {}
+    for t in tgt:
+        w, d = np.array(wb[t]), np.array(db[t])
+        out[t] = {"wet_bulb_mean_C": round(float(w.mean()), 2),
+                  "wet_bulb_std_C": round(float(w.std(ddof=1)), 3),
+                  "wet_bulb_range_C": [round(float(w.min()), 2), round(float(w.max()), 2)],
+                  "dry_bulb_mean_C": round(float(d.mean()), 2),
+                  "dry_bulb_std_C": round(float(d.std(ddof=1)), 3)}
+    return {"runs": runs, "spread_pct": spread_pct, "heat_sources": len(uids), "airways": out,
+            "note": "uniform perturbation of every heat input, airflow fixed"}

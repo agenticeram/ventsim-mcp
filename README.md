@@ -60,6 +60,7 @@ Ventsim.
 | `optimize_fans_tool` | Experimental: search fan speeds for the lowest estimated fan power that keeps named airways at their required airflow and creates no new velocity violations (`min_flow`, or `strict`) |
 | `shortest_path` | Experimental: shortest route between two airways by distance, resistance or hops (Ventsim's Shortest Path) |
 | `sensitivity` | Experimental: Monte Carlo on resistances; mean, deviation and confidence of each airway's flow (Ventsim's Sensitivity) |
+| `heat_sensitivity` | Experimental: Monte Carlo on heat inputs; spread of the leaving wet and dry bulb (Sensitivity, heat mode) |
 | `goal_seek` | Experimental: fan speed that gives a target airflow in one airway (Ventsim's Goal Seek, fan speed) |
 | `goal_seek_regulator` | Experimental: resistance factor on a regulator or door that gives a target airflow or velocity in another airway (Goal Seek, resistance mode) |
 | `compare_survey` | Experimental: survey readings (dict or CSV, e.g. a VentLOG export; airflow or velocity) against the model; flags deviations and reversed flow |
@@ -67,6 +68,7 @@ Ventsim.
 | `duct_leakage` | Experimental: auxiliary duct with leakage along its length; face vs fan airflow, fan pressure and power |
 | `radon_steady` | Experimental: steady-state radon (Bq/m3, pCi/l) from surface exhalation and point sources |
 | `fan_upgrade_npv` | Experimental: NPV and simple payback of changing a fan's power (generic DCF, not Ventsim's costing model) |
+| `import_dxf` | Experimental: airways from DXF LINEs and polylines (optionally by layer) added to a copy, sized like a template airway |
 | `export_dxf` | Experimental: airways as DXF LINEs for CAD (needs the optional `ezdxf` package) |
 | `fix_model` | Write a **copy** with the safe fixes: duplicates merged with Pathways, loose ends closed, blocked fans off |
 
@@ -362,7 +364,7 @@ re-simulated in Ventsim.
 - Tested on the 20 example models shipped with Ventsim DESIGN 6 (up to 6,700 airways). Other versions untested.
 
 Every accuracy figure, and what kind of check it is, is collected in
-[docs/VALIDATION.md](docs/VALIDATION.md).
+[docs/VALIDATION.md](docs/VALIDATION.md). Example prompts for every tool: [docs/EXAMPLES.md](docs/EXAMPLES.md).
 
 ## Contributing
 

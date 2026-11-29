@@ -1227,12 +1227,17 @@ def hvac_layout(path: str) -> dict:
 
 
 @mcp.tool()
-def shortest_path(path: str, from_unique_no: str, to_unique_no: str, weight: str = "distance") -> dict:
+def shortest_path(path: str, from_unique_no: str, to_unique_no: str, weight: str = "distance",
+                  mode: str = "any", max_angle_deg: float = 30.0,
+                  min_area_m2: float = 0.0) -> dict:
     """EXPERIMENTAL. Shortest route between two airways over the network (Ventsim's Shortest
-    Path). weight: 'distance' (Length), 'resistance' (Resistance Total) or 'hops'. Returns
-    the airway Unique Nos in order with total length and resistance."""
+    Path). weight: 'distance' (Length), 'resistance' (Resistance Total) or 'hops'. mode:
+    'any', 'horizontal' (airways inclined less than max_angle_deg) or 'follow_airflow'
+    (along the airflow only). min_area_m2 leaves out small airways such as vent ducts.
+    Returns the airway Unique Nos in order with total length and resistance."""
     from . import analysis
-    return analysis.shortest_path(_load(path), from_unique_no, to_unique_no, weight)
+    return analysis.shortest_path(_load(path), str(from_unique_no), str(to_unique_no), weight,
+                                  mode, max_angle_deg, min_area_m2)
 
 
 @mcp.tool()
@@ -1244,6 +1249,19 @@ def sensitivity(path: str, targets: list[str] | None = None, runs: int = 100,
     of runs within 5 % of the mean, for each target airway (default: all)."""
     from . import analysis
     return analysis.sensitivity(_load(path), targets, runs, spread_pct)
+
+
+@mcp.tool()
+def heat_sensitivity(path: str, targets: list[str] | None = None, runs: int = 50,
+                     spread_pct: float = 20.0) -> dict:
+    """EXPERIMENTAL. Monte Carlo sensitivity of temperatures to heat inputs (Ventsim's
+    Sensitivity, heat mode): every airway's heat varied by up to +/- spread_pct, the heat
+    network re-mixed 'runs' times with the airflow held. Mean, deviation and range of the
+    leaving wet and dry bulb for each target airway (default: the 20 hottest)."""
+    from . import analysis
+    return analysis.heat_sensitivity(_load(path),
+                                     [str(t) for t in targets] if targets else None,
+                                     runs, spread_pct)
 
 
 @mcp.tool()
@@ -1282,14 +1300,16 @@ def fan_upgrade_npv(power_now_kw: float, power_new_kw: float, hours_per_year: fl
 @mcp.tool()
 def goal_seek_regulator(path: str, regulator_unique_no: str, target_unique_no: str,
                         target_m3s: float | None = None, target_velocity: float | None = None,
+                        target_pressure_pa: float | None = None,
                         factor_min: float = 0.01, factor_max: float = 10000.0) -> dict:
     """EXPERIMENTAL. Resistance factor on one airway (regulator, door, damper) that gives
-    target_m3s, or target_velocity (m/s), in another airway (Ventsim's Goal Seek, resistance
+    target_m3s, target_velocity (m/s) or target_pressure_pa (pressure drop across the
+    target airway, which may be the regulator itself) (Ventsim's Goal Seek, resistance
     mode), by bisection with the what_if solver. The model is not changed."""
     from . import analysis
     return analysis.goal_seek_regulator(_load(path), str(regulator_unique_no),
                                         str(target_unique_no), target_m3s, target_velocity,
-                                        factor_min, factor_max)
+                                        target_pressure_pa, factor_min, factor_max)
 
 
 @mcp.tool()
@@ -1337,6 +1357,27 @@ def duct_leakage(length_m: float, diameter_m: float, leakage_m3s_per_100m_at_1kp
     return duct.duct_leakage(length_m, diameter_m, leakage_m3s_per_100m_at_1kpa,
                              face_airflow_m3s, fan_airflow_m3s, k_factor,
                              fan_efficiency_pct=fan_efficiency_pct)
+
+
+@mcp.tool()
+def import_dxf(path: str, out_path: str, dxf_path: str, like_unique_no: str,
+               layers: list[str] | None = None, width: float | None = None,
+               height: float | None = None, name: str = "dxf") -> dict:
+    """EXPERIMENTAL. Add airways to a copy of the model from a DXF drawing: every LINE and
+    every LWPOLYLINE/POLYLINE segment (optionally only on 'layers') becomes an airway with
+    the size, shape and friction of airway 'like_unique_no' (or width/height). Ends within
+    5 cm join existing airway ends, as in add_airways. Coordinates are taken as metres in
+    the model's own system. Needs the optional ezdxf package."""
+    from . import dxf
+    segs = dxf.read_dxf_segments(dxf_path, layers)
+    if not segs:
+        raise ValueError("no LINE or polyline segments found (check the layer names)")
+    items = [{"like": str(like_unique_no), "start": list(a), "end": list(b),
+              "name": f"{name} {i + 1}", "width": width, "height": height}
+             for i, (a, b) in enumerate(segs)]
+    r = add_airways(path, out_path, items)
+    r["segments_read"] = len(segs)
+    return r
 
 
 @mcp.tool()
