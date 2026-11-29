@@ -1,7 +1,6 @@
 """Rock-heat response: unchanged model is untouched; less airflow in a hot airway gives the
 air more time with the rock and so cools it. Uses the synthetic model from test_vsm."""
 from ventsim_mcp import rock, thermo, vsm
-from test_vsm import model_path  # noqa: F401  (fixture)
 
 
 def test_wall_conductance_grows_with_velocity(model_path):

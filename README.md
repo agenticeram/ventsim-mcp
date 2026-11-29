@@ -55,6 +55,10 @@ Ventsim.
 | `shortest_path` | Experimental: shortest route between two airways by distance, resistance or hops (Ventsim's Shortest Path) |
 | `sensitivity` | Experimental: Monte Carlo on resistances; mean, deviation and confidence of each airway's flow (Ventsim's Sensitivity) |
 | `goal_seek` | Experimental: fan speed that gives a target airflow in one airway (Ventsim's Goal Seek, fan speed) |
+| `goal_seek_regulator` | Experimental: resistance factor on a regulator or door that gives a target airflow or velocity in another airway (Goal Seek, resistance mode) |
+| `compare_survey` | Experimental: survey readings (dict or CSV, e.g. a VentLOG export; airflow or velocity) against the model; flags deviations and reversed flow |
+| `airway_size_economics` | Experimental: economic airway size, excavation cost against discounted fan energy |
+| `duct_leakage` | Experimental: auxiliary duct with leakage along its length; face vs fan airflow, fan pressure and power |
 | `radon_steady` | Experimental: steady-state radon (Bq/m3, pCi/l) from surface exhalation and point sources |
 | `fan_upgrade_npv` | Experimental: NPV and simple payback of changing a fan's power (generic DCF, not Ventsim's costing model) |
 | `export_dxf` | Experimental: airways as DXF LINEs for CAD (needs the optional `ezdxf` package) |
@@ -351,6 +355,9 @@ re-simulated in Ventsim.
 - Fixed flows are read from the Branch Flags bit (16 or 4) with QuantityFix. Older files without Branch Flags fall back to matching QuantityFix to the saved flow. Some airways carry a QuantityFix equal to their saved flow without the bit; they now follow the solver (fixed in this version: the Tutorial2 surface fan was frozen at its saved flow).
 - Tested on the 20 example models shipped with Ventsim DESIGN 6 (up to 6,700 airways). Other versions untested.
 
+Every accuracy figure, and what kind of check it is, is collected in
+[docs/VALIDATION.md](docs/VALIDATION.md).
+
 ## Contributing
 
 Issues and pull requests are welcome; see [CONTRIBUTING.md](CONTRIBUTING.md). Open tasks, grouped by milestone, are in [ROADMAP.md](ROADMAP.md). Questions and ideas go to
@@ -361,6 +368,8 @@ Issues and pull requests are welcome; see [CONTRIBUTING.md](CONTRIBUTING.md). Op
 ```
 pip install -e ".[test]"
 pytest
+ruff check src tests bench
+python bench/synthetic.py 20
 ```
 
 MIT licence.

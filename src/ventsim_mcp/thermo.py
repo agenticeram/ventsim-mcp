@@ -286,8 +286,6 @@ def temperatures_with_rock(model: vsm.Model, flow: dict[str, float] | None = Non
     the rock sees depends on the heat it adds."""
     from . import rock
 
-    from . import rock
-
     net, _N = _network(model, flow)
     extra = dict(extra_heat_kw or {})
     # the saved state: the air temperatures the saved heat corresponds to (saved airflow,

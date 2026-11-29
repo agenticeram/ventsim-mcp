@@ -3,8 +3,6 @@ import pytest
 
 from ventsim_mcp import dxf, finance, vsm
 
-from test_vsm import model_path  # noqa: F401  (fixture)
-
 
 def test_annuity_factor_matches_closed_form():
     assert finance.annuity_factor(0.0, 5) == 5.0

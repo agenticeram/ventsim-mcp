@@ -33,15 +33,15 @@ Check the tools that exist against Ventsim before adding more physics.
 | #28 | `.vsm` files from other Ventsim versions | a file from that version |
 | #29 | Fan pressure at the duty point (~0.7 % median) | no |
 | #44 | Example prompts and outputs for every tool | no |
-| #45 | Lint and a synthetic-network benchmark in CI | no |
-| #46 | Validation report page | no |
+| #45 | Lint and a synthetic-network benchmark in CI (done in 0.15) | no |
+| #46 | Validation report page (done in 0.15) | no |
 
 ### 0.16: HVAC and transient
 
 | Issue | Task |
 |---|---|
 | #32 | Solve airflow in HVAC models (rooms and doors) |
-| #33 | Leakage along auxiliary ventilation ducts |
+| #33 | Leakage along auxiliary ventilation ducts (standalone `duct_leakage` in 0.15; inside the network open) |
 | #34 | Time-dependent contaminant transport (gas, smoke, DPM) |
 
 ### Backlog
@@ -53,12 +53,12 @@ Check the tools that exist against Ventsim before adding more physics.
 | #35 | Transient fire: heat release, throttling, flow reversal (after #34) | heat & gas |
 | #36 | Rock heat: wet rock and rock age | heat & gas |
 | #37 | `shortest_path`: horizontal, duct-free, follow-airflow modes | tools |
-| #38 | `goal_seek`: resistance / regulator, velocity / pressure | tools |
+| #38 | `goal_seek`: resistance / regulator, velocity / pressure (resistance and velocity done in 0.15; pressure open) | tools |
 | #39 | `sensitivity`: heat mode | tools |
 | #40 | `radon_steady`: progeny and dose units | tools |
 | #41 | Import airways from DXF | tools |
-| #42 | Compare survey measurements (VentLOG / CSV) with the model | tools |
-| #43 | Airway size economics (NPV) | tools |
+| #42 | Compare survey measurements (VentLOG / CSV) with the model (done in 0.15) | tools |
+| #43 | Airway size economics (NPV) (done in 0.15) | tools |
 
 Not planned: Ventsim's 3D drawing interface, menus and toolbars. An MCP server works on the
 model file; drawing stays in Ventsim or CAD (`export_dxf`, `render_network`).

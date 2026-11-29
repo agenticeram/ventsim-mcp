@@ -12,7 +12,6 @@ recirculation_check report those from saved results.
 """
 from __future__ import annotations
 
-import math
 from collections import defaultdict
 
 from . import escape, solver, vsm
