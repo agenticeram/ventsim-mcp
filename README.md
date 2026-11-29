@@ -34,7 +34,7 @@ Ventsim.
 | `trace_airflow` | Main airflow path through an airway from intake to exhaust, with length and frictional pressure along it |
 | `simulate_airflow` | Experimental: solve the airflow from the model inputs alone (no saved results needed), with optional changes |
 | `simulate_heat` | Experimental: dry- and wet-bulb temperature and humidity after airflow changes or with extra heat and moisture sources (diesel, fire, coolers); `rock_temp` adds the change of rock-to-air heat with airflow and air temperature |
-| `hvac_layout` | Read-only: rooms and doors of an HVAC model and the room each door opens into (airflow in HVAC models is not solved) |
+| `hvac_layout` | Read-only: rooms (plan polygon, duct ends inside), doors (size, the two rooms joined or outside) of a building HVAC model; airflow through rooms is not solved |
 | `heat_stress` | Experimental: approximate Thermal Work Limit (W/m2, Brake & Bates zones) and WBGT in every airway, from simulate_heat |
 | `cooling_required` | Experimental: cooling (kW, TR) in one airway that brings target airways to a wet-bulb limit (sensible only) |
 | `contaminant_spread` | Experimental: steady-state gas / smoke concentration downstream of release points |
@@ -357,9 +357,8 @@ re-simulated in Ventsim.
 
 - Fire: `fire_scenario` is a steady-heat simplification (buoyancy on, no fire growth, oxygen limit, hot-air throttling or smoke layering); VentFIRE-level dynamics stay in Ventsim. `contaminant_transient` carries gas in time on a steady airflow (no buoyancy, layering or airflow change from the gas).
 - Rock heat: the response to airflow and air temperature (`simulate_heat` with `rock_temp`) uses standard correlations (Dittus-Boelter air film, transient rock conduction with age, floor of 1 year), not Ventsim's own rock model, and ignores wet-rock latent heat. Unchanged models are reproduced exactly. Not yet checked against a Ventsim re-run.
-- HVAC: rooms and doors are read (`hvac_layout`), but building HVAC airflow is not solved.
 - Fan curve pressure at the duty point differs from Ventsim's saved value by about 0.7 % (median); Ventsim applies a correction the file does not hold. Fan airflow is exact.
-- Building HVAC examples (HVACDemo, A, B) are not solved: their ducts connect through room objects the airway table does not hold (`hvac_layout` reads them).
+- Building HVAC examples (HVACDemo, A, B) are not solved: their ducts connect through rooms and doors. `hvac_layout` reads that layout (31 of 33 HVACDemo duct ends placed in rooms); a prototype solve with rooms as junctions and doors as orifices is still 38-117 % off Ventsim's saved airflow, so it is not offered as a tool.
 - Fixed flows are read from the Branch Flags bit (16 or 4) with QuantityFix. Older files without Branch Flags fall back to matching QuantityFix to the saved flow. Some airways carry a QuantityFix equal to their saved flow without the bit; they now follow the solver (fixed in this version: the Tutorial2 surface fan was frozen at its saved flow).
 - Tested on the 20 example models shipped with Ventsim DESIGN 6 (up to 6,700 airways). Other versions untested.
 
