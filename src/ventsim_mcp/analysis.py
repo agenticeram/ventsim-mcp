@@ -175,3 +175,57 @@ def radon_steady(model: vsm.Model, surface_bq_s_m2: dict[str, float] | None = No
         out[uid] = {"bq_m3": round(c, 3), "pci_l": round(c / 37.0, 4), "airflow_m3s": round(aq, 4)}
     return {"airways": out, "max_bq_m3": max((d["bq_m3"] for d in out.values()), default=0.0),
             "note": "steady state, well mixed at junctions; progeny and occupancy dose not modelled"}
+
+
+def goal_seek_regulator(model: vsm.Model, regulator_uid: str, target_uid: str,
+                        target_m3s: float | None = None, target_velocity: float | None = None,
+                        factor_min: float = 0.01, factor_max: float = 1e4, tol: float = 0.01,
+                        max_iter: int = 60) -> dict:
+    """Resistance factor on one airway (regulator, door, damper, or an airway being
+    resized) that gives the target airflow, or the target velocity (m/s, times the
+    airway's area), in another airway (Ventsim's Goal Seek, resistance mode). Bisection on
+    log(factor); flow is assumed monotonic in the factor over the bracket."""
+    if (target_m3s is None) == (target_velocity is None):
+        raise ValueError("give exactly one of target_m3s and target_velocity")
+    base = solver.solve(model)
+    uids = list(base["uid"])
+    for u in (regulator_uid, target_uid):
+        if u not in uids:
+            raise ValueError(f"airway {u} is not in the simulated stage")
+    k = uids.index(target_uid)
+    row = next(r for r in model.rows() if model.value(r, "Unique No") == target_uid)
+    if target_velocity is not None:
+        target_m3s = abs(target_velocity) * model.num(row, "Area")
+    target = abs(float(target_m3s))
+
+    def flow(log_f: float) -> float:
+        s = solver.solve(model, resistance_scale={regulator_uid: 10 ** log_f})
+        return abs(float(s["Q"][k]))
+
+    lo, hi = math.log10(factor_min), math.log10(factor_max)
+    f_lo, f_hi = flow(lo), flow(hi)
+    if not (min(f_lo, f_hi) <= target <= max(f_lo, f_hi)):
+        raise ValueError(f"target {target:.3f} m3/s is outside the flow range "
+                         f"{min(f_lo, f_hi):.3f}-{max(f_lo, f_hi):.3f} m3/s for resistance "
+                         f"factors {factor_min}-{factor_max}")
+    rising = f_hi > f_lo
+    it, mid, f_mid = 0, lo, f_lo
+    for it in range(1, max_iter + 1):
+        mid = 0.5 * (lo + hi)
+        f_mid = flow(mid)
+        if abs(f_mid - target) <= tol:
+            break
+        if (f_mid < target) == rising:
+            lo = mid
+        else:
+            hi = mid
+    factor = 10 ** mid
+    rrow = next(r for r in model.rows() if model.value(r, "Unique No") == regulator_uid)
+    r0 = model.num(rrow, "Resistance Total")
+    return {"regulator": regulator_uid, "target_airway": target_uid,
+            "target_m3s": round(target, 4), "achieved_m3s": round(f_mid, 4),
+            "resistance_factor": round(factor, 5), "resistance_before": r0,
+            "resistance_after": round(r0 * factor, 6), "iterations": it,
+            "converged": abs(f_mid - target) <= tol,
+            "note": "not saved; apply with edit_airways (kFactor or Resistance) and confirm in "
+                    "Ventsim. A factor below 1 means the airway must be opened up"}

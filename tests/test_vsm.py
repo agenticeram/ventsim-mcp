@@ -422,7 +422,6 @@ def test_model_check_and_fix_duplicates(tmp_path):
     import ventsim_mcp.vsm as v
     g = v.parse(out)
     assert [g.value(x, "Unique No") for x in g.rows()] == ["1", "2"]
-    a = v.airway(g, g.row(1))
     # two equal airways in parallel: R/4
     assert abs(float(g.value(g.row(1), "Resistance Total")) - 0.025) < 1e-9
     assert g.value(g.row(1), "Pathways") == "2" and g.row(1)[0] == "2"

@@ -3,8 +3,6 @@ import pytest
 
 from ventsim_mcp import analysis, vsm
 
-from test_vsm import model_path  # noqa: F401  (fixture)
-
 
 def test_shortest_path_connects_the_ends(model_path):
     m = vsm.parse(model_path)

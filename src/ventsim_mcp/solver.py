@@ -456,7 +456,7 @@ def simulate(model: vsm.Model, iterations: int = 200, tol: float = 5e-3,
         return d
 
     deg = degrees()
-    br, dead, open_ = [], set(), set()
+    br, open_ = [], set()
     for r, (a, b) in zip(rows, ends):
         uid = model.value(r, "Unique No")
         R = max(model.num(r, "Resistance Total"), 1e-7) * resistance_scale.get(uid, 1.0)

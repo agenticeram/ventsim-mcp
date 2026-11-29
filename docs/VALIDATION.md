@@ -1,0 +1,56 @@
+# Validation
+
+What each experimental tool has been checked against, in one place. Two kinds of check
+are kept apart:
+
+- **Ventsim re-run**: a copy written by this server was opened in Ventsim DESIGN 6.0.5 and
+  re-simulated there, or two Ventsim-solved files are compared. Only these are accuracy
+  figures.
+- **Reading check**: an unchanged model is reproduced from its own saved state. That shows
+  the file was read correctly; it says nothing about predictions for changes.
+- **Hand check**: unit tests against exact calculations on small synthetic networks.
+
+Numbers come from the 20 example models shipped with Ventsim DESIGN 6 (not in this
+repository). New results: use the "Validation result" issue form.
+
+## Airflow
+
+| Tool | Check | Kind | Result |
+|---|---|---|---|
+| `what_if` | Fire -> Fire2 (two resistances changed), `bench/predict.py` | Ventsim pair | 0.03 % of total flow; 96.7 % of the change reproduced. One data point |
+| `what_if` | Fire, fan 6 at 75 % | Ventsim re-run | airflow within 0.32 % (sum of abs. differences / total) |
+| `what_if(compressible=True)` | Tutorial2 copy re-simulated compressible | Ventsim re-run | 0.5 % mean, 1.0 % worst airway (4.2 % / 6.9 % without) |
+| `what_if` | unchanged models, `bench/fit.py` | reading | < 0.01 % on 17 of 20, at most 0.06 % (diamondmine) |
+| `simulate_airflow` | unchanged models from inputs only | reading | 0 - 1.2 % on 8 models, 2 - 4 % on 4, 6 - 28 % on heat-driven ones without NVP |
+| `energy_report`, fan power | Fire, three fans at 80 / 75 / 75 % | Ventsim re-run | 54.31 kW against 54.25 kW |
+| `fan_duty_check` | saved duty pressure | reading | ~0.7 % median gap (issue #29) |
+
+## Heat, gas and routes
+
+| Tool | Check | Kind | Result |
+|---|---|---|---|
+| `simulate_heat` | unchanged heat examples | reading | mean 0.03 - 0.36 K dry bulb; Fire airways 1.1 K |
+| `simulate_heat(rock_temp=...)` | none yet | - | issue #25 |
+| `contaminant_arrival` | Tutorial1 saved Spread Time | reading | 131 / 131 airways within 0.1 % |
+| `contaminant_spread`, `radon_steady`, `diesel_exhaust` | mixing at junctions | hand | exact |
+| `escape_routes` | saved route flags | reading | 3262 / 3262 |
+
+## Tools without a Ventsim counterpart check
+
+`goal_seek`, `goal_seek_regulator`, `size_regulator`, `optimize_fans_tool` and
+`sensitivity` use the `what_if` solver, so they inherit its accuracy. `compare_survey`,
+`airway_size_economics`, `duct_leakage` and `fan_upgrade_npv` are plain calculations
+checked by hand in `tests/`.
+
+## Written copies
+
+Copies with custom resistance, friction factor, length, Pathways, merged duplicates and
+fan speed are prepared but not all re-simulated in Ventsim yet (issue #26). Ventsim drops an
+AUTO resistance and a length that disagrees with the coordinates; the server writes custom
+values instead (see README, "Checked in Ventsim").
+
+## Continuous checks
+
+CI runs `ruff` (errors and pyflakes), the unit tests on Python 3.10 and 3.12, and
+`bench/synthetic.py`: a generated grid of airways, solved and re-solved, with a mass-balance
+assertion and a time limit. It needs no Ventsim files.

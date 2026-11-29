@@ -1138,6 +1138,66 @@ def fan_upgrade_npv(power_now_kw: float, power_new_kw: float, hours_per_year: fl
 
 
 @mcp.tool()
+def goal_seek_regulator(path: str, regulator_unique_no: str, target_unique_no: str,
+                        target_m3s: float | None = None, target_velocity: float | None = None,
+                        factor_min: float = 0.01, factor_max: float = 10000.0) -> dict:
+    """EXPERIMENTAL. Resistance factor on one airway (regulator, door, damper) that gives
+    target_m3s, or target_velocity (m/s), in another airway (Ventsim's Goal Seek, resistance
+    mode), by bisection with the what_if solver. The model is not changed."""
+    from . import analysis
+    return analysis.goal_seek_regulator(_load(path), str(regulator_unique_no),
+                                        str(target_unique_no), target_m3s, target_velocity,
+                                        factor_min, factor_max)
+
+
+@mcp.tool()
+def compare_survey(path: str, measured: dict[str, float] | None = None,
+                   csv_path: str | None = None, tolerance_pct: float = 10.0,
+                   min_airflow: float = 0.5) -> dict:
+    """EXPERIMENTAL. Compare survey readings with the airflow saved in the model.
+    'measured' = {Unique No: airflow m3/s}, or {"v:<Unique No>": velocity m/s}; or a CSV
+    (VentLOG export, spreadsheet) with an airway column (Unique No / uid / airway) and an
+    airflow (Quantity / airflow / q) or velocity (velocity / v) column. Flags readings off by
+    more than tolerance_pct (or min_airflow m3/s) and reversed directions; feed the same
+    readings to calibrate_airflow to fit resistances."""
+    from . import survey
+    if (measured is None) == (csv_path is None):
+        raise ValueError("give exactly one of measured and csv_path")
+    data = survey.read_csv(csv_path) if csv_path else {str(k): float(v) for k, v in measured.items()}
+    return survey.compare(_load(path), data, tolerance_pct, min_airflow)
+
+
+@mcp.tool()
+def airway_size_economics(airflow_m3s: float, length_m: float, widths_m: list[float],
+                          height_ratio: float = 1.0, k_factor: float = 0.012,
+                          excavation_cost_per_m3: float = 100.0, price_per_kwh: float = 0.1,
+                          hours_per_year: float = 8760.0, fan_efficiency_pct: float = 70.0,
+                          life_years: int = 10, discount_rate: float = 0.1) -> dict:
+    """Experimental. Economic airway size: excavation cost against discounted fan energy
+    cost for each width given (rectangular, height = width * height_ratio, Atkinson
+    friction). Returns the table and the cheapest size. Not Ventsim's costing model."""
+    from . import finance
+    return finance.airway_size_economics(airflow_m3s, length_m, widths_m, height_ratio,
+                                         k_factor, excavation_cost_per_m3, price_per_kwh,
+                                         hours_per_year, fan_efficiency_pct, life_years,
+                                         discount_rate)
+
+
+@mcp.tool()
+def duct_leakage(length_m: float, diameter_m: float, leakage_m3s_per_100m_at_1kpa: float,
+                 face_airflow_m3s: float | None = None, fan_airflow_m3s: float | None = None,
+                 k_factor: float = 0.0037, fan_efficiency_pct: float = 65.0) -> dict:
+    """Experimental. Auxiliary (forcing or exhausting) duct with leakage along its length:
+    give the airflow needed at the face to get the fan airflow, pressure and power, or the
+    fan airflow to get what reaches the face. Leakage is the airflow lost through 100 m of
+    duct at 1 kPa; friction by Atkinson with k_factor. Returns a profile along the duct."""
+    from . import duct
+    return duct.duct_leakage(length_m, diameter_m, leakage_m3s_per_100m_at_1kpa,
+                             face_airflow_m3s, fan_airflow_m3s, k_factor,
+                             fan_efficiency_pct=fan_efficiency_pct)
+
+
+@mcp.tool()
 def export_dxf(path: str, out_path: str) -> str:
     """Experimental. Write the airways of the simulated stage to a DXF file (one LINE per
     airway, end 1 to end 2, in metres) for AutoCAD or other CAD. Needs the optional ezdxf
