@@ -38,8 +38,8 @@ repository). New results: use the "Validation result" issue form.
 ## Tools without a Ventsim counterpart check
 
 `goal_seek`, `goal_seek_regulator`, `size_regulator`, `optimize_fans_tool` and
-`sensitivity` use the `what_if` solver, so they inherit its accuracy. `compare_survey`,
-`airway_size_economics`, `duct_leakage` and `fan_upgrade_npv` are plain calculations
+`sensitivity` use the `what_if` solver, `cooling_required` the `simulate_heat` network, so they inherit its accuracy. `compare_survey`,
+`airway_size_economics`, `duct_leakage`, `fan_upgrade_npv` and `heat_stress` (TWL approximation, not compared with published TWL tables) are plain calculations
 checked by hand in `tests/`.
 
 ## Written copies
