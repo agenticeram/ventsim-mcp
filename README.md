@@ -41,6 +41,8 @@ Ventsim.
 | `escape_routes` | Walking distance from every airway to the surface and to the nearest refuge (Ventsim's own rule), optionally with airways blocked |
 | `recirculation_check` | Closed loops in the airflow (fan recirculation and other circulating air) |
 | `contaminant_arrival` | Time for smoke or gas to reach each airway from release points |
+| `contaminant_transient` | Experimental: time-dependent gas/smoke/DPM transport (release windows or an initial cloud), peak, arrival and clearing times per airway |
+| `blast_clearance` | Experimental: re-entry time after blasting (fume volume at the faces carried out until all airways are below a limit) |
 | `diesel_exhaust` | Experimental: diesel particulate (DPM) concentration and air per kW of diesel |
 | `compliance_check` | Airways outside velocity, diesel air, wet-bulb and escape-distance limits (your limits) |
 | `fan_select` | Fans from the model's fan library that meet a duty, with speed, efficiency, power and stall margin |
@@ -349,7 +351,7 @@ re-simulated in Ventsim.
 
 ## Limits
 
-- Fire dynamics and dispersion in time-dependent contaminant spread stay in Ventsim.
+- Fire dynamics stay in Ventsim. `contaminant_transient` carries gas in time on a steady airflow (no buoyancy, layering or airflow change from the gas).
 - Rock heat: the response to airflow and air temperature (`simulate_heat` with `rock_temp`) uses standard correlations (Dittus-Boelter air film, transient rock conduction with age, floor of 1 year), not Ventsim's own rock model, and ignores wet-rock latent heat. Unchanged models are reproduced exactly. Not yet checked against a Ventsim re-run.
 - HVAC: rooms and doors are read (`hvac_layout`), but building HVAC airflow is not solved.
 - Fan curve pressure at the duty point differs from Ventsim's saved value by about 0.7 % (median); Ventsim applies a correction the file does not hold. Fan airflow is exact.

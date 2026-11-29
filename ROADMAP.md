@@ -42,7 +42,7 @@ Check the tools that exist against Ventsim before adding more physics.
 |---|---|
 | #32 | Solve airflow in HVAC models (rooms and doors) |
 | #33 | Leakage along auxiliary ventilation ducts (standalone `duct_leakage` in 0.15; inside the network open) |
-| #34 | Time-dependent contaminant transport (gas, smoke, DPM) |
+| #34 | Time-dependent contaminant transport (gas, smoke, DPM) (done in 0.16: steady airflow) |
 
 ### Backlog
 
