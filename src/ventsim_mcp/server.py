@@ -952,6 +952,47 @@ def contaminant_arrival(path: str, sources: list[str], resistance_scale: dict[st
 
 
 @mcp.tool()
+def contaminant_transient(path: str, releases: list[dict] | None = None,
+                          initial_ppm: dict[str, float] | None = None,
+                          duration_s: float = 3600.0, dt_s: float | None = None,
+                          monitor: list[str] | None = None, threshold_ppm: float = 0.0,
+                          dispersion: float = 0.0,
+                          resistance_scale: dict[str, float] | None = None,
+                          fans_off: list[str] | None = None,
+                          fan_speed: dict[str, float] | None = None,
+                          airflow: str = "saved") -> dict:
+    """EXPERIMENTAL. Time-dependent gas, smoke or DPM transport on the (steady) airflow.
+    releases = [{"airway": Unique No, "rate_m3s": pure gas m3/s, "start_s": 0, "end_s": t}];
+    initial_ppm = {Unique No: ppm at t = 0} (a fume cloud). dispersion 0 = plug flow, up to
+    1 = each airway a stirred tank. Returns peak ppm and its time, first arrival and the last
+    time above threshold_ppm for the monitored airways (default: the 20 worst), with their
+    outlet concentration history. Airflow changes as in simulate_heat."""
+    from . import transient
+    m = _load(path)
+    flow = _flows(m, resistance_scale, fans_off, fan_speed, airflow)
+    return transient.simulate(m, flow, releases, {str(k): float(v) for k, v in
+                                                   (initial_ppm or {}).items()},
+                              duration_s, dt_s, monitor, threshold_ppm, dispersion)
+
+
+@mcp.tool()
+def blast_clearance(path: str, face_unique_nos: list[str], fume_m3: float,
+                    threshold_ppm: float = 25.0, max_s: float = 14400.0,
+                    dispersion: float = 0.3, resistance_scale: dict[str, float] | None = None,
+                    fans_off: list[str] | None = None, fan_speed: dict[str, float] | None = None,
+                    airflow: str = "saved") -> dict:
+    """EXPERIMENTAL. Re-entry time after blasting: fume_m3 of gas (e.g. CO: explosive kg x
+    fume factor m3/kg) fills the face airways at t = 0 and is carried away by the airflow;
+    returns the time until every airway is below threshold_ppm (default 25 ppm CO) and the
+    worst airways on the way out."""
+    from . import transient
+    m = _load(path)
+    flow = _flows(m, resistance_scale, fans_off, fan_speed, airflow)
+    return transient.blast_clearance(m, [str(u) for u in face_unique_nos], float(fume_m3),
+                                     float(threshold_ppm), flow, max_s, dispersion)
+
+
+@mcp.tool()
 def diesel_exhaust(path: str, emission_g_per_kwh: float, load_factor: float = 1.0,
                    air_per_kw_m3s: float = 0.06, limit: int = 30) -> dict:
     """EXPERIMENTAL, not compared with Ventsim. Diesel particulate (DPM) concentration from

@@ -33,6 +33,8 @@ repository). New results: use the "Validation result" issue form.
 | `simulate_heat(rock_temp=...)` | none yet | - | issue #25 |
 | `contaminant_arrival` | Tutorial1 saved Spread Time | reading | 131 / 131 airways within 0.1 % |
 | `contaminant_spread`, `radon_steady`, `diesel_exhaust` | mixing at junctions | hand | exact |
+| `contaminant_transient` | Tutorial1, release in airway 1, plug flow | against `contaminant_arrival` | half-concentration front of 130 airways at the arrival time plus half the source airway's travel time (release spread along it), within 5 s at the 95th percentile |
+| `contaminant_transient` | steady limit G/Q, junction mixing | hand | within 0.1 % |
 | `escape_routes` | saved route flags | reading | 3262 / 3262 |
 
 ## Tools without a Ventsim counterpart check
