@@ -48,9 +48,9 @@ Check the tools that exist against Ventsim before adding more physics.
 
 | Issue | Task | Area |
 |---|---|---|
-| #30 | Couple natural ventilation with the heat solution | solver |
+| #30 | Couple natural ventilation with the heat solution (done in 0.16, `heat_airflow_coupled`) | solver |
 | #31 | Speed up the solver on large models | solver |
-| #35 | Transient fire: heat release, throttling, flow reversal (after #34) | heat & gas |
+| #35 | Transient fire: heat release, throttling, flow reversal (after #34) (steady simplification `fire_scenario` in 0.16; growth and throttling open) | heat & gas |
 | #36 | Rock heat: wet rock and rock age | heat & gas |
 | #37 | `shortest_path`: horizontal, duct-free, follow-airflow modes | tools |
 | #38 | `goal_seek`: resistance / regulator, velocity / pressure (resistance and velocity done in 0.15; pressure open) | tools |
