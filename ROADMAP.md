@@ -55,7 +55,7 @@ Check the tools that exist against Ventsim before adding more physics.
 | #37 | `shortest_path`: horizontal, duct-free, follow-airflow modes (done in 0.16.0) | tools |
 | #38 | `goal_seek`: resistance / regulator, velocity / pressure (done: resistance mode with airflow, velocity and pressure targets) | tools |
 | #39 | `sensitivity`: heat mode (done in 0.16.0) | tools |
-| #40 | `radon_steady`: progeny and dose units (done: air age, F, WL, WLM, mSv/year) | tools |
+| #40 | `radon_steady`: progeny and dose units (done in 0.17.0: air age, F, WL, WLM, mSv/year) | tools |
 | #41 | Import airways from DXF (done in 0.16.0) | tools |
 | #42 | Compare survey measurements (VentLOG / CSV) with the model (done in 0.15) | tools |
 | #43 | Airway size economics (NPV) (done in 0.15) | tools |
