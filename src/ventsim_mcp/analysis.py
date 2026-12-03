@@ -168,12 +168,65 @@ def goal_seek(model: vsm.Model, fan_uid: str, target_uid: str, target_m3s: float
             "note": "result is not saved to the model; apply it with edit_airways (Fan Speed)"}
 
 
+# Radon progeny (short-lived daughters). Half-lives: DDEP / NNDC (Po-218 3.098 min,
+# Pb-214 26.8 min, Bi-214 19.9 min; Po-214 164 us follows Bi-214). Rn-222 (3.82 d) decay is
+# neglected over ventilation residence times.
+_PROGENY_HALF_LIFE_MIN = (3.098, 26.8, 19.9)
+# Equilibrium-equivalent concentration weights (EEC = sum w_i C_i), from the potential
+# alpha energy of each daughter (UNSCEAR 2000, Annex B; ICRP 65).
+_EEC_WEIGHTS = (0.105, 0.516, 0.379)
+BQ_M3_EEC_PER_WL = 3700.0          # 1 WL = 1.3e5 MeV/l = 2.08e-5 J/m3 ~ 3700 Bq/m3 EEC
+MJ_M3_PER_BQ_M3_EEC = 5.56e-6      # PAEC of 1 Bq/m3 EEC, mJ/m3 (ICRP 65 / ICRP 137)
+HOURS_PER_WLM = 170.0              # 1 WLM = 1 WL for 170 h
+ICRP137_MSV_PER_MJ_H_M3 = 3.0      # ICRP 137 (2017) dose coefficient, mines and most workplaces
+
+
+def progeny_ratios(age_s: float) -> tuple[float, float, float]:
+    """Activity of Po-218, Pb-214 and Bi-214 as a fraction of the radon activity after radon
+    has been in the air for ``age_s`` seconds with no progeny at the start (Bateman ingrowth,
+    no plate-out or removal)."""
+    from scipy.linalg import expm
+    if age_s <= 0:
+        return 0.0, 0.0, 0.0
+    lam = [math.log(2) / (h * 60.0) for h in _PROGENY_HALF_LIFE_MIN]
+    # state [A1, A2, A3, A_Rn]; dA_i/dt = lam_i (A_{i-1} - A_i), A_Rn constant
+    M = np.zeros((4, 4))
+    M[0, 3], M[0, 0] = lam[0], -lam[0]
+    M[1, 0], M[1, 1] = lam[1], -lam[1]
+    M[2, 1], M[2, 2] = lam[2], -lam[2]
+    x = expm(M * age_s) @ np.array([0.0, 0.0, 0.0, 1.0])
+    return float(x[0]), float(x[1]), float(x[2])
+
+
+def equilibrium_factor(age_s: float) -> float:
+    """Equilibrium factor F = EEC / C_Rn for air of a given radon age."""
+    return sum(w * a for w, a in zip(_EEC_WEIGHTS, progeny_ratios(age_s)))
+
+
+def radon_dose(eec_bq_m3: float, hours_per_year: float = 2000.0,
+               msv_per_mj_h_m3: float = ICRP137_MSV_PER_MJ_H_M3) -> dict:
+    """Working level, WLM per year and effective dose (mSv/year) from an EEC in Bq/m3."""
+    wl = eec_bq_m3 / BQ_M3_EEC_PER_WL
+    exposure = eec_bq_m3 * MJ_M3_PER_BQ_M3_EEC * hours_per_year  # mJ h/m3
+    return {"wl": wl, "wlm_year": wl * hours_per_year / HOURS_PER_WLM,
+            "msv_year": exposure * msv_per_mj_h_m3}
+
+
 def radon_steady(model: vsm.Model, surface_bq_s_m2: dict[str, float] | None = None,
-                 point_bq_s: dict[str, float] | None = None) -> dict:
+                 point_bq_s: dict[str, float] | None = None, hours_per_year: float = 2000.0,
+                 msv_per_mj_h_m3: float = ICRP137_MSV_PER_MJ_H_M3) -> dict:
     """Steady-state radon in every airway: surface exhalation (Bq/s/m2 over the airway's
     wall area Perimeter x Length) plus point sources (Bq/s), carried by the airflow and
     mixed at junctions. Concentration in Bq/m3 and pCi/l (1 pCi/l = 37 Bq/m3). Radon decay
-    along an airway is neglected (transit times are minutes)."""
+    along an airway is neglected (transit times are minutes).
+
+    Progeny: the air age (residence time since intake, volume/flow accumulated along the
+    path, flow-weighted at junctions) at each airway's exit gives the progeny ingrowth
+    (Bateman, fresh air without progeny) and the equilibrium factor F. EEC = F x C_Rn,
+    working level WL = EEC / 3700, effective dose with the ICRP 137 coefficient
+    (3 mSv per mJ h/m3, ~10 mSv/WLM) over ``hours_per_year`` occupancy. Radon picked up late
+    in the path has had less ingrowth than the air age suggests, and plate-out on walls is
+    not modelled, so F (and the dose) is an upper estimate."""
     net, N = thermo._network(model, None)
     src_bq: dict[str, float] = {}
     for r, uid, _a, _b, _q in net:
@@ -184,21 +237,38 @@ def radon_steady(model: vsm.Model, surface_bq_s_m2: dict[str, float] | None = No
             s += point_bq_s[uid]
         if s:
             src_bq[uid] = s
-    links, info = [], []
+    links, age_links, info = [], [], []
     for r, uid, a, b, q in net:
         u, v = (a, b) if q >= 0 else (b, a)
         aq = abs(q)
         s = src_bq.get(uid, 0.0)
         inc = s / aq if aq > thermo.MIN_MASSFLOW and s else 0.0
+        vol = model.num(r, "Area") * model.num(r, "Length")
+        t = vol / aq if aq > thermo.MIN_MASSFLOW else 0.0
         links.append((u, v, aq, inc))
-        info.append((uid, u, aq, inc))
+        age_links.append((u, v, aq, t))
+        info.append((uid, u, aq, inc, t))
     C = thermo._mix(N, links, {}, 0.0)
+    age = thermo._mix(N, age_links, {}, 0.0)
     out = {}
-    for uid, u, aq, inc in info:
+    for uid, u, aq, inc, t in info:
         c = float(C[u]) + inc
-        out[uid] = {"bq_m3": round(c, 3), "pci_l": round(c / 37.0, 4), "airflow_m3s": round(aq, 4)}
-    return {"airways": out, "max_bq_m3": max((d["bq_m3"] for d in out.values()), default=0.0),
-            "note": "steady state, well mixed at junctions; progeny and occupancy dose not modelled"}
+        age_s = float(age[u]) + t
+        f = equilibrium_factor(age_s)
+        eec = f * c
+        d = radon_dose(eec, hours_per_year, msv_per_mj_h_m3)
+        out[uid] = {"bq_m3": round(c, 3), "pci_l": round(c / 37.0, 4), "airflow_m3s": round(aq, 4),
+                    "air_age_min": round(age_s / 60.0, 3), "equilibrium_factor": round(f, 4),
+                    "eec_bq_m3": round(eec, 3), "wl": round(d["wl"], 5),
+                    "wlm_year": round(d["wlm_year"], 4), "msv_year": round(d["msv_year"], 3)}
+    vals = out.values()
+    return {"airways": out, "max_bq_m3": max((d["bq_m3"] for d in vals), default=0.0),
+            "max_wl": max((d["wl"] for d in vals), default=0.0),
+            "max_msv_year": max((d["msv_year"] for d in vals), default=0.0),
+            "hours_per_year": hours_per_year, "msv_per_mj_h_m3": msv_per_mj_h_m3,
+            "note": "steady state, well mixed at junctions; progeny from air age (Bateman, no "
+                    "plate-out, radon assumed present from intake: F is an upper estimate); "
+                    "dose ICRP 137, 1 WL = 3700 Bq/m3 EEC, 1 WLM = 170 WL h"}
 
 
 def goal_seek_regulator(model: vsm.Model, regulator_uid: str, target_uid: str,

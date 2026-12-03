@@ -1299,12 +1299,17 @@ def goal_seek(path: str, fan_unique_no: str, target_unique_no: str, target_m3s: 
 
 @mcp.tool()
 def radon_steady(path: str, surface_bq_s_m2: dict[str, float] | None = None,
-                 point_bq_s: dict[str, float] | None = None) -> dict:
+                 point_bq_s: dict[str, float] | None = None, hours_per_year: float = 2000.0,
+                 msv_per_mj_h_m3: float = 3.0) -> dict:
     """EXPERIMENTAL. Steady-state radon (Bq/m3 and pCi/l) in every airway from surface
     exhalation (Bq/s/m2 per airway, over its wall area) and point sources (Bq/s per airway),
-    carried by the airflow. Progeny and dose are not modelled."""
+    carried by the airflow. Progeny: air age since intake, equilibrium factor (Bateman
+    ingrowth, no plate-out: an upper estimate), EEC, working level (WL), WLM/year and
+    effective dose in mSv/year over hours_per_year occupancy with the ICRP 137 coefficient
+    (msv_per_mj_h_m3, default 3)."""
     from . import analysis
-    return analysis.radon_steady(_load(path), surface_bq_s_m2, point_bq_s)
+    return analysis.radon_steady(_load(path), surface_bq_s_m2, point_bq_s, hours_per_year,
+                                 msv_per_mj_h_m3)
 
 
 @mcp.tool()
