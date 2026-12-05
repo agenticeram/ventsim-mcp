@@ -1,0 +1,257 @@
+"""Escape under smoke, fan failure (N-1), airflow requirement, methane, VOD, stopping
+leakage, pressure calibration, regulator/fan placement and the HTML report.
+
+The synthetic mine: two intake shafts with a fan each (1, 2) feed drives 3 and 4, which
+meet at E; working drive 5 (diesel) runs to the exhaust raise 6. Airway 7 is a refuge bay
+(dead end) off the foot of shaft 1, airway 8 a stopping between the foot of shaft 1 and H.
+The saved results are made by solving the inputs, so the file is self-consistent.
+"""
+import gzip
+
+import pytest
+
+from ventsim_mcp import calib, planning, safety, server, solver, vsm
+
+COLS = ["MAIN", "Unique No", "Branch Name", "Notes", "Group", "X1", "Y1", "Z1", "X2", "Y2", "Z2",
+        "Width", "Height", "Area", "Perimeter", "Length", "kFactor", "Quantity", "Fan Type",
+        "Fan Numbers", "Fan Speed", "Fan Off", "Stage", "Resistance Total", "Resistance",
+        "Resistance Type", "Pressure From", "Pressure To", "QuantityFix", "Branch Flags",
+        "Branch Flags2", "dieselkw", "Shape Type", "Pathways"]
+
+P = {"A": (0, 0, 0), "B": (0, 0, -200), "C": (400, 0, 0), "D": (400, 0, -200),
+     "E": (200, 0, -200), "H": (200, 100, -200), "F": (200, 100, 0), "R": (0, -50, -200)}
+SPEC = [  # uid, name, from, to, length, fan, extra
+    ("1", "Intake shaft 1", "A", "B", 200, "1", {}),
+    ("2", "Intake shaft 2", "C", "D", 200, "1", {}),
+    ("3", "Drive west", "B", "E", 200, "0", {}),
+    ("4", "Drive east", "D", "E", 200, "0", {}),
+    ("5", "Stope access", "E", "H", 100, "0", {"dieselkw": "300"}),
+    ("6", "Exhaust raise", "H", "F", 200, "0", {}),
+    ("7", "Refuge bay", "B", "R", 50, "0", {"Branch Flags": str(1 << 18), "Branch Flags2": "32"}),
+    ("8", "Stopping", "B", "H", 224, "0", {"Resistance Type": "1", "Resistance Total": "1000",
+                                           "Resistance": "1000"}),
+]
+FANS = ["FANS", "1\tTest Fan\t2.8\t0\t0\t0\t0\t1.2",
+        "0\t1500\t1600\t0\t60\t0", "0\t1200\t1300\t40\t75\t70",
+        "0\t700\t800\t80\t70\t90", "0\t0\t100\t120\t40\t30", "END\tFANS"]
+
+
+def _lines(rows):
+    return ["4.0\tMine\t1\t0\t0\t0\t0\t0\t0\t0\t0\t0\t 6.0.0.0", "PRESETS", "END\tPRESETS",
+            "\t".join(COLS), *rows, *FANS, "ROLLBACK\tx", "ENDFILE"]
+
+
+def _write(path, rows):
+    path.write_bytes(gzip.compress("\r\n".join(_lines(rows)).encode("latin-1")))
+    return str(path)
+
+
+@pytest.fixture()
+def mine_path(tmp_path):
+    rows = []
+    for uid, name, a, b, L, fan, extra in SPEC:
+        d = dict.fromkeys(COLS, "")
+        (x1, y1, z1), (x2, y2, z2) = P[a], P[b]
+        d.update({"MAIN": uid, "Unique No": uid, "Branch Name": name, "Group": "0",
+                  "X1": str(x1), "Y1": str(y1), "Z1": str(z1), "X2": str(x2), "Y2": str(y2),
+                  "Z2": str(z2), "Width": "5", "Height": "5", "Area": "25", "Perimeter": "20",
+                  "Length": str(L), "kFactor": "0.012", "Quantity": "0", "Fan Type": fan,
+                  "Fan Numbers": "1", "Fan Speed": "100" if fan != "0" else "", "Fan Off": "False",
+                  "Stage": "1", "Resistance Total": "0.05", "Resistance": "0",
+                  "Resistance Type": "0", "Branch Flags": "0", "Branch Flags2": "0",
+                  "dieselkw": "0", "Shape Type": "0", "Pathways": "1"})
+        d.update(extra)
+        rows.append(d)
+    raw = tmp_path / "raw.vsm"
+    _write(raw, ["\t".join(d[c] for c in COLS) for d in rows])
+    m = vsm.parse(str(raw))
+    s = solver.simulate(m)
+    q = dict(zip(s["uid"], s["Q"]))
+    for d, (a, b) in zip(rows, vsm.node_ids(m)):
+        d["Quantity"] = f"{q[d['Unique No']]:.6f}"
+        d["Pressure From"] = f"{s['P'][a]:.4f}"
+        d["Pressure To"] = f"{s['P'][b]:.4f}"
+    return _write(tmp_path / "mine.vsm", ["\t".join(d[c] for c in COLS) for d in rows])
+
+
+def _q(path, uid):
+    return float(server.get_airway(path, uid)["Quantity"])
+
+
+def test_fixture_is_consistent(mine_path):
+    assert _q(mine_path, "1") > 10 and _q(mine_path, "2") > 10
+    assert abs(_q(mine_path, "5") - _q(mine_path, "3") - _q(mine_path, "4")) < 0.01
+    assert abs(_q(mine_path, "8")) < 1e-6
+    r = server.what_if(mine_path, resistance_scale={"6": 1.0})
+    assert r["baseline_fit"]["mean_rel_error"] < 0.01
+
+
+# ---- escape under smoke ---------------------------------------------------------------
+
+def test_smoke_forces_escape_upstream(mine_path):
+    m = vsm.parse(mine_path)
+    r = safety.escape_under_smoke(m, "4", gas_m3s=0.05, threshold_ppm=25, delay_s=10,
+                                  walk_speed=1.0, duration_s=1200, people=["5", "3"])
+    assert r["trapped"] == 0
+    ch = {i["Unique No"]: i for i in r["route_changes"]}
+    assert "5" in ch  # clear air: up the raise (250 m); with smoke: back through 3 and 1
+    # nearest clear place is now the refuge bay at the foot of shaft 1
+    assert ch["5"]["route"] == ["3", "7"] and ch["5"]["ends_at"] == "refuge"
+    assert ch["5"]["route_m"] == pytest.approx(50 + 200 + 25)
+    assert ch["5"]["clear_air_route_m"] == pytest.approx(250)
+
+
+def test_late_evacuation_is_trapped(mine_path):
+    r = server.escape_under_smoke(mine_path, "4", gas_m3s=0.05, delay_s=600, duration_s=1200,
+                                  people=["5", "3"])
+    trapped = {i["Unique No"] for i in r["trapped_airways"]}
+    assert "5" in trapped and "3" not in trapped
+
+
+def test_refuge_counts_as_safe(mine_path):
+    m = vsm.parse(mine_path)
+    deadline = {"1": 0.0, "3": 0.0}  # both ways out of B are smoke-logged
+    ld, nxt, _info = safety.latest_departure(m, deadline, 1.0)
+    b = vsm.node_ids(m)[0][1]
+    assert nxt[b][0] == "7" and ld[b] > 0
+
+
+# ---- fan failure ----------------------------------------------------------------------
+
+def test_fan_failure_reports_each_fan(mine_path):
+    q5 = abs(_q(mine_path, "5"))
+    r = server.fan_failure_matrix(mine_path, required={"5": q5 * 0.9})
+    assert r["cases"] == 2 and r["baseline_converged"]
+    for c in r["worst_first"]:
+        assert c["converged"]
+        assert c["below_required"] and c["below_required"][0]["Unique No"] == "5"
+    r2 = server.fan_failure_matrix(mine_path, pairs=True)
+    assert r2["cases"] == 3
+
+
+def test_fan_failure_rejects_unknown_fan(mine_path):
+    with pytest.raises(ValueError):
+        server.fan_failure_matrix(mine_path, fans=["3"])
+
+
+# ---- airflow requirement --------------------------------------------------------------
+
+def test_requirement_from_model_diesel(mine_path):
+    r = server.airflow_requirement(mine_path)
+    a = r["items"][0]
+    assert a["airway"] == "5" and a["criteria_m3s"]["diesel"] == pytest.approx(18.0)
+    assert r["total_intake_m3s"] == pytest.approx(abs(_q(mine_path, "5")), rel=1e-3)
+
+
+def test_requirement_criteria():
+    F = dict(planning.DEFAULT_FACTORS)
+    r = planning.area_requirement({"name": "x", "people": 20, "diesel_kw": 100,
+                                   "utilisation": 0.5, "area_m2": 20}, F)
+    assert r["criteria_m3s"] == {"people": 2.0, "diesel": 3.0, "min_velocity": 5.0}
+    assert r["governing"] == "min_velocity"
+    # blasting: 100 kg * 0.02 = 2 m3 CO in 1000 m3 -> 2000 ppm to 25 ppm in 30 min
+    b = planning.area_requirement({"explosive_kg": 100, "heading_volume_m3": 1000,
+                                   "min_velocity_ms": 0}, F)
+    import math
+    assert b["required_m3s"] == pytest.approx(1000 / 1800 * math.log(80), abs=0.01)
+    g = planning.area_requirement({"gas_m3s": 0.2, "min_velocity_ms": 0}, F)
+    assert g["required_m3s"] == pytest.approx(20.0)
+
+
+def test_requirement_flags_short_area(mine_path):
+    r = server.airflow_requirement(mine_path, [{"name": "stope", "airways": ["5"],
+                                                "diesel_kw": 2000}])
+    assert r["areas_short"] == 1 and r["items"][0]["surplus_m3s"] < 0
+    with pytest.raises(ValueError):
+        server.airflow_requirement(mine_path, [{"name": "x", "airways": ["5"], "dieselkw": 1}])
+
+
+# ---- methane --------------------------------------------------------------------------
+
+def test_methane_dilution_and_layering(mine_path):
+    q5 = abs(_q(mine_path, "5"))
+    g = 0.02 * q5  # 2 % at the outlet of 5
+    r = server.methane_check(mine_path, {"5": g})
+    s = r["sources"][0]
+    assert s["ch4_out_pct"] == pytest.approx(2.0, rel=1e-3)
+    assert s["required_airflow_m3s"] == pytest.approx(2 * q5, rel=1e-2)
+    assert r["airways_over_limit"] >= 2  # 5 and the raise
+    assert planning.layering_number(1.0, 0.0, 5) == float("inf")
+    assert planning.layering_number(0.1, 1.0, 5) < planning.layering_number(2.0, 1.0, 5)
+
+
+# ---- VOD ------------------------------------------------------------------------------
+
+def test_vod_saves_energy_when_demand_drops(mine_path):
+    q5 = abs(_q(mine_path, "5"))
+    r = server.vod_schedule(mine_path, [
+        {"name": "production", "hours_per_year": 5000, "min_flow": {"5": q5 * 0.95}},
+        {"name": "night", "hours_per_year": 3760, "min_flow": {"5": q5 * 0.5}}],
+        price_per_kwh=0.1, min_speed=40, step=10)
+    assert all(p["feasible"] for p in r["periods"])
+    assert r["periods"][1]["power_kW"] < r["periods"][0]["power_kW"]
+    assert r["saving_pct"] > 0
+
+
+# ---- stopping leakage -----------------------------------------------------------------
+
+def test_stopping_leakage_short_circuits_air(mine_path):
+    assert planning.stoppings(vsm.parse(mine_path)) == ["8"]
+    r = server.stopping_leakage(mine_path, quality="poor", watch=["5"])
+    assert r["stoppings"] == 1 and r["total_leakage_m3s"] > 0.5 and r["converged"]
+    w = r["watched"][0]
+    assert w["after_m3s"] < w["before_m3s"]  # air bypasses the stope through the stopping
+    good = server.stopping_leakage(mine_path, quality="sealed")
+    assert good["total_leakage_m3s"] < r["total_leakage_m3s"]
+
+
+# ---- pressure calibration -------------------------------------------------------------
+
+def test_pressure_reading_pins_resistance(mine_path):
+    m = vsm.parse(mine_path)
+    s = solver.solve(m, resistance_scale={"6": 2.0})  # "survey": the raise has twice the resistance
+    k = s["uid"].index("6")
+    target = s["branches"][k][2] * s["Q"][k] ** 2
+    q6 = abs(s["Q"][k])
+    r = calib.calibrate(m, measured_pressure={"6": target})
+    assert r["factors"]["6"] == pytest.approx(2.0, rel=0.05)
+    assert r["rms_rel_error_after"] < 0.02
+    out = server.calibrate_airflow(mine_path, measured={"5": q6}, measured_pressure={"6": target},
+                                   adjustable=["6"])
+    assert "pressure_after" in out
+
+
+# ---- edits: regulator and fan placement -----------------------------------------------
+
+def test_added_resistance_and_fan_placement(mine_path, tmp_path):
+    out = str(tmp_path / "reg.vsm")
+    server.edit_airways(mine_path, out, [{"unique_no": "3", "field": "Added Resistance",
+                                          "value": "0.5"},
+                                         {"unique_no": "6", "field": "Fan Type", "value": "Test Fan"},
+                                         {"unique_no": "6", "field": "Fan Numbers", "value": "2"}])
+    a = server.get_airway(out, "3")
+    assert float(a["Resistance Total"]) == pytest.approx(0.55) and a["Resistance Type"] == "-1"
+    f = server.get_airway(out, "6")
+    assert f["Fan Type"] == "1" and f["Fan Numbers"] == "2" and f["Fan Off"] == "False"
+    with pytest.raises(ValueError):
+        server.edit_airways(mine_path, str(tmp_path / "x.vsm"),
+                            [{"unique_no": "6", "field": "Fan Type", "value": "No Such Fan"}])
+    s = server.simulate_airflow(out)
+    assert s is not None
+
+
+# ---- report ---------------------------------------------------------------------------
+
+def test_report_writes_html(mine_path, tmp_path):
+    out = str(tmp_path / "r.html")
+    r = server.ventilation_report(mine_path, out, price_per_kwh=0.1)
+    text = open(out, encoding="utf-8").read()
+    assert r["fan_power_kW"] is not None and "<svg" in text and "Intake shaft 1" in text
+    with pytest.raises(ValueError):
+        server.ventilation_report(mine_path, out)
+
+
+def test_escape_with_fire_buoyancy(mine_path):
+    r = server.escape_under_smoke(mine_path, "4", gas_m3s=0.05, heat_kw=2000, delay_s=10,
+                                  duration_s=900)
+    assert "airflow" in r and r["airways_assessed"] == 7

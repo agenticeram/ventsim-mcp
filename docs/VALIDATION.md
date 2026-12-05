@@ -46,6 +46,18 @@ repository). New results: use the "Validation result" issue form.
 `airway_size_economics`, `duct_leakage`, `fan_upgrade_npv` and `heat_stress` (TWL approximation, not compared with published TWL tables) are plain calculations
 checked by hand in `tests/`.
 
+## Planning and emergency tools (0.18)
+
+| Tool | Check | Kind | Result |
+|---|---|---|---|
+| `escape_under_smoke` | synthetic two-shaft mine: smoke from one intake drive diverts the stope's escape to the refuge, late alarm traps it | hand | as constructed |
+| `fan_failure_matrix`, `stopping_leakage` | what_if solver | inherits `what_if` | - |
+| `calibrate_airflow(measured_pressure)` | resistance doubled in the solver, recovered from one pressure reading | hand | factor 2.000 |
+| `airflow_requirement`, `methane_check` | closed-form criteria, junction mixing | hand | exact |
+| `vod_schedule` | `optimize_fans_tool` per period | inherits it | - |
+
+None of these has been compared with Ventsim (or VentFIRE for smoke) yet.
+
 ## Written copies
 
 Copies with custom resistance, friction factor, length, Pathways, merged duplicates and

@@ -71,6 +71,13 @@ Ventsim.
 | `import_dxf` | Experimental: airways from DXF LINEs and polylines (optionally by layer) added to a copy, sized like a template airway |
 | `export_dxf` | Experimental: airways as DXF LINEs for CAD (needs the optional `ezdxf` package) |
 | `fix_model` | Write a **copy** with the safe fixes: duplicates merged with Pathways, loose ends closed, blocked fans off |
+| `escape_under_smoke` | Experimental: who can still reach the surface or a refuge while smoke/gas spreads in time; trapped airways, time margins, routes the smoke changes |
+| `fan_failure_matrix` | Experimental: N-1 (and N-2) fan contingency: each fan off in turn, airways below their required airflow, losses, reversals, new recirculation |
+| `airflow_requirement` | Airflow each working area needs (diesel, people, blasting re-entry, gas dilution, minimum velocity) against what the model gives it |
+| `methane_check` | Experimental: methane concentration from emitting airways, airways over the limit, dilution airflow and layering number per source |
+| `vod_schedule` | Experimental: ventilation on demand: lowest-power fan speeds per period and the yearly energy and cost saving |
+| `stopping_leakage` | Experimental: leakage through stoppings and doors by quality class or measured resistance, and the airways that lose air |
+| `ventilation_report` | One-file HTML report: key figures, fans on their curves, model warnings, limit checks, energy, plan drawing |
 
 `list_airways` takes `units="imperial"` (cfm, fpm, ft, in. w.g., hp).
 
@@ -268,6 +275,42 @@ does not mark, so read those as "air goes round here", not as Ventsim's recircul
   results, which belong to the saved stage.
 - Closing an airway (`edit_airways`, field `Closed`) writes it the way Ventsim stores
   closed airways in the examples: resistance type 1, resistance 1000.
+- `calibrate_airflow` also takes `measured_pressure` ({Unique No: Pa}, the frictional drop
+  along an airway from a pressure survey). A pressure reading fixes an airway's resistance
+  where airflow readings cannot tell airways in series apart.
+- `edit_airways` field `Added Resistance` (Ns2/m8) puts a regulator or door into an airway
+  as a custom resistance (e.g. the value from `size_regulator`); `Fan Type` (id or name from
+  the model's fan library) and `Fan Numbers` place a fan. Fan placement is not yet
+  re-simulated in Ventsim.
+
+## Planning and emergencies (experimental)
+
+- `airflow_requirement` builds the requirement of each working area criterion by
+  criterion: diesel (kW x utilisation x 0.06 m3/s/kW), people (0.1 m3/s each), blasting
+  re-entry (well-mixed heading purged to the CO limit in the re-entry time:
+  Q = V/t ln(c0/c_limit)), gas dilution (emission / limit), minimum velocity x area; the
+  largest governs, plus an optional leakage allowance. Every factor can be changed; the
+  defaults are common practice, not a regulation.
+- `methane_check` mixes methane along the airflow like `contaminant_spread`, and for each
+  emitting airway gives the airflow that keeps its outlet at the limit and the Bakke & Leach
+  layering number LN = U / (g (drho/rho) q / W)^(1/3) (LN < 5: layering risk).
+- `vod_schedule` runs `optimize_fans_tool` once per period (production, shift change,
+  night, weekend...) with that period's airflow requirement and costs the result against
+  the saved fan speeds all year.
+- `stopping_leakage` lets the closed airways leak with a resistance per quality class
+  (sealed 2000, good 500, average 100, poor 20, brattice 2 Ns2/m8; indicative) or measured
+  values, and re-solves with the what_if solver.
+- `escape_under_smoke` runs `contaminant_transient` (after the fire's buoyancy when
+  `heat_kw` > 0) and records when any part of each airway first goes above the limit. A
+  backward search gives each junction the latest time a person can leave it and still reach
+  the surface or a refuge without entering such air; everyone starts after the alarm delay
+  at the middle of their airway. Routes are the clear-air shortest ones unless the smoke
+  cuts them, then the shortest route that stays in clear air. No self-rescuer travel
+  through smoke, no layering; refuges are taken as sealed.
+- `fan_failure_matrix` re-solves with each running fan off (and each pair with
+  `pairs=True`); a stopped fan becomes a plain airway (no backflow damper).
+- `ventilation_report` writes a self-contained HTML page from the saved results; print it
+  to PDF from a browser.
 
 Leakage: in these examples leakage paths are ordinary high-resistance airways, already in
 the network solve; nothing else is needed for them.

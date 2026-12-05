@@ -655,11 +655,16 @@ def edit_airways(path: str, out_path: str, edits: list[dict]) -> str:
     that this airway stands for (Ventsim's Parallel Airways; resistance is rescaled by
     (old/new)^2) - use it for twin drives instead of drawing a second airway on top of the
     first, which Ventsim rejects as a duplicate. Saved results are not recomputed: run
-    simulate_airflow on the copy for the new airflow, then confirm in Ventsim. Problems the
+    simulate_airflow on the copy for the new airflow, then confirm in Ventsim. "Added
+    Resistance" (Ns2/m8) adds a regulator or door to an airway (e.g. the value
+    size_regulator returns), stored as a custom resistance. "Fan Type" (id or name from the
+    model's fan library) puts a fan in an airway, running at 100 % unless Fan Speed is
+    given; "Fan Numbers" sets how many run in parallel (fan placement is not yet checked
+    in Ventsim). Problems the
     edits create that Ventsim would flag (e.g. a closed airway that blocks a running fan)
     are listed after the result."""
     allowed = {"Notes", "Group", "Branch Name", "Fan Speed", "Fan Off", "Closed", "Pathways",
-               "Fixed Flow", *edit.GEOMETRY_FIELDS}
+               "Fixed Flow", "Added Resistance", "Fan Type", "Fan Numbers", *edit.GEOMETRY_FIELDS}
     src, dst = _out_path(path, out_path)
     m = vsm.parse(src)  # fresh copy, not the cached one
     index = {m.value(m.row(n), "Unique No"): n for n in range(len(m.row_indexes))}
@@ -714,6 +719,47 @@ def edit_airways(path: str, out_path: str, edits: list[dict]) -> str:
                 cells[m.col("QuantityFix")] = edit._fmt(q)
             cells[m.col("Branch Flags")] = str(flags)
             m.lines[m.row_indexes[n]] = "	".join(cells)
+            continue
+        if e["field"] == "Added Resistance":
+            # a regulator or door: its resistance (Ns2/m8) added to the airway's, stored as a
+            # custom resistance (Ventsim keeps a custom value when it simulates)
+            try:
+                v = float(value)
+            except ValueError:
+                raise ValueError("Added Resistance must be a number (Ns2/m8)") from None
+            if not v > 0:
+                raise ValueError("Added Resistance must be positive")
+            if m.value(cells, "Resistance Type") == "1":
+                raise ValueError(f"airway {e['unique_no']} is closed")
+            edit.set_custom_resistance(m, cells, m.num(cells, "Resistance Total") + v)
+            m.lines[m.row_indexes[n]] = "\t".join(cells)
+            continue
+        if e["field"] in ("Fan Type", "Fan Numbers"):
+            if e["field"] == "Fan Type":
+                lib = vsm.fan_types(m)
+                by_name = {v.lower(): k for k, v in lib.items()}
+                ft = value if value in lib else by_name.get(value.lower())
+                if ft is None:
+                    raise ValueError(f"fan {value!r} not in the model's fan library "
+                                     f"(fan_select lists it): {sorted(lib.values())[:20]}")
+                cells[m.col("Fan Type")] = ft
+                if m.num(cells, "Fan Numbers") < 1 and "Fan Numbers" in m._col:
+                    cells[m.col("Fan Numbers")] = "1"
+                if "Fan Speed" in m._col and not m.num(cells, "Fan Speed"):
+                    cells[m.col("Fan Speed")] = "100"
+                if "Fan Off" in m._col:
+                    cells[m.col("Fan Off")] = "False"
+            else:
+                if m.value(cells, "Fan Type") in ("", "0"):
+                    raise ValueError(f"airway {e['unique_no']} has no fan")
+                try:
+                    k = int(value)
+                except ValueError:
+                    raise ValueError("Fan Numbers must be a whole number") from None
+                if not 1 <= k <= 20:
+                    raise ValueError("Fan Numbers must be between 1 and 20")
+                cells[m.col("Fan Numbers")] = str(k)
+            m.lines[m.row_indexes[n]] = "\t".join(cells)
             continue
         if e["field"] in edit.GEOMETRY_FIELDS:
             try:
@@ -1114,22 +1160,28 @@ def energy_report(path: str, price_per_kwh: float, hours_per_year: float = 8760.
 
 
 @mcp.tool()
-def calibrate_airflow(path: str, measured: dict[str, float], adjustable: list[str] | None = None,
-                      max_factor: float = 20.0, from_inputs: bool = False) -> dict:
+def calibrate_airflow(path: str, measured: dict[str, float] | None = None,
+                      adjustable: list[str] | None = None, max_factor: float = 20.0,
+                      from_inputs: bool = False,
+                      measured_pressure: dict[str, float] | None = None) -> dict:
     """EXPERIMENTAL. Fit airway resistances to survey measurements: 'measured' = {Unique
-    No: airflow m3/s}; 'adjustable' = airways whose resistance may change (default: the
-    measured ones). Returns the resistance factors, the airflow before and after at the
-    measured airways, and the remaining misfit. Feed the factors to what_if /
-    simulate_airflow as resistance_scale, or write them with edit_airways (kFactor).
-    Measurements that cannot tell airways apart (airways in series) get the smallest
+    No: airflow m3/s} and/or 'measured_pressure' = {Unique No: frictional pressure drop
+    along the airway, Pa} (gauge-and-tube or barometric survey); 'adjustable' = airways
+    whose resistance may change (default: the measured ones). Returns the resistance
+    factors, airflow and pressure drop before and after at the measured airways, and the
+    remaining misfit. Feed the factors to what_if / simulate_airflow as resistance_scale,
+    or write them with edit_airways (kFactor). Pressure readings separate airways that
+    airflow alone cannot (airways in series); without them such airways get the smallest
     change; check 'at_limit'."""
-    r = calib.calibrate(_load(path), {str(k): float(v) for k, v in measured.items()},
+    r = calib.calibrate(_load(path), {str(k): float(v) for k, v in (measured or {}).items()},
                         [str(u) for u in adjustable] if adjustable else None, max_factor,
-                        from_inputs)
+                        from_inputs, {str(k): float(v) for k, v in (measured_pressure or {}).items()})
     r.pop("flows")
     r["factors"] = {u: round(v, 4) for u, v in r["factors"].items()}
     for k in ("before", "after"):
         r[k] = {u: round(v, 3) for u, v in r[k].items()}
+    for k in ("pressure_before", "pressure_after"):
+        r[k] = {u: round(v, 1) for u, v in r[k].items()}
     r["rms_rel_error_before"] = round(r["rms_rel_error_before"], 5)
     r["rms_rel_error_after"] = round(r["rms_rel_error_after"], 5)
     return r
@@ -1416,3 +1468,143 @@ def export_dxf(path: str, out_path: str) -> str:
     src, dst = _out_path(path, out_path)
     n = dxf.export_airways_dxf(vsm.parse(src), dst)
     return f"{n} airways written to {dst}"
+
+
+@mcp.tool()
+def escape_under_smoke(path: str, source_unique_no: str, gas_m3s: float,
+                       threshold_ppm: float = 25.0, heat_kw: float = 0.0, delay_s: float = 120.0,
+                       walk_speed_ms: float = 1.0, duration_s: float = 3600.0,
+                       dispersion: float = 0.3, people: list[str] | None = None,
+                       resistance_scale: dict[str, float] | None = None,
+                       fans_off: list[str] | None = None, fan_speed: dict[str, float] | None = None,
+                       limit: int = 30) -> dict:
+    """EXPERIMENTAL. Who can still get out while smoke or gas spreads. gas_m3s of pure gas
+    (e.g. a fire's CO) is released in source_unique_no from t = 0 and carried in time over
+    the airflow (heat_kw > 0: the airflow is first re-solved with the fire's buoyancy, as
+    fire_scenario). An airway can be walked only before any part of it goes above
+    threshold_ppm. Everyone starts at the middle of their airway (people: those airways;
+    default all) after delay_s (alarm and reaction) and walks at walk_speed_ms to the
+    surface or a refuge. Returns the airways with no clear route (trapped), the tightest
+    time margins, and the airways whose escape route the smoke changes (longer than the
+    clear-air route), with the route to follow. No self-rescuer travel through smoke, no
+    smoke layering; refuges are taken as sealed. Airflow changes as in what_if."""
+    from . import safety
+    m = _load(path)
+    flow = _flows(m, resistance_scale, fans_off, fan_speed, "saved")
+    if heat_kw > 0 and flow is not None:
+        raise ValueError("give either heat_kw or airflow changes, not both")
+    return safety.escape_under_smoke(m, str(source_unique_no), float(gas_m3s), float(threshold_ppm),
+                                     float(heat_kw), float(delay_s), float(walk_speed_ms),
+                                     float(duration_s), float(dispersion), flow,
+                                     [str(u) for u in people] if people else None, limit)
+
+
+@mcp.tool()
+def fan_failure_matrix(path: str, required: dict[str, float] | None = None,
+                       fans: list[str] | None = None, drop_pct: float = 25.0,
+                       min_flow: float = 0.5, pairs: bool = False, airflow: str = "saved",
+                       compressible: bool = False, limit: int = 15) -> dict:
+    """EXPERIMENTAL. N-1 contingency: switch off each running fan in turn (pairs=True also
+    every pair, N-2) and re-solve. Per case, worst first: airways falling below their
+    'required' airflow ({Unique No: m3/s}), airways losing more than drop_pct % of their air
+    (at least min_flow m3/s before), reversed airways, new recirculation loops and the
+    airflow at the remaining fans. airflow='saved' uses the what_if solver (calibrated on
+    the saved state), 'simulated' solves from the inputs. The stopped fan is a plain airway
+    (no backflow damper). Confirm the critical cases in Ventsim."""
+    from . import safety
+    return safety.fan_failure(_load(path), required, fans, drop_pct, min_flow, pairs, airflow,
+                              compressible, limit)
+
+
+@mcp.tool()
+def airflow_requirement(path: str, areas: list[dict] | None = None, factors: dict | None = None,
+                        resistance_scale: dict[str, float] | None = None,
+                        fans_off: list[str] | None = None, fan_speed: dict[str, float] | None = None,
+                        airflow: str = "saved") -> dict:
+    """Airflow each working area needs, criterion by criterion, against what the model
+    gives it. Each area: {"name", "airways": [Unique No...] (the area's airflow is the largest
+    among them), "diesel_kw", "utilisation" (0-1), "people", "explosive_kg" with
+    "heading_volume_m3" and "re_entry_min", "gas_m3s" (methane etc.) with "gas_limit_pct",
+    "min_velocity_ms", "area_m2", "extra_m3s"}. The largest criterion governs (plus
+    leakage_allowance_pct). Without areas, every airway with diesel power in the model is
+    one. factors (defaults are common practice, not a regulation): air_per_diesel_kw_m3s
+    0.06, air_per_person_m3s 0.1, min_velocity_ms 0.25, co_limit_ppm 25, fume_m3_per_kg 0.02,
+    methane_limit_pct 1.0, leakage_allowance_pct 0. Returns each area's requirement,
+    governing criterion, available airflow and surplus or deficit, and the total required
+    against the surface intake. Airflow changes as in simulate_heat."""
+    from . import planning
+    m = _load(path)
+    flow = _flows(m, resistance_scale, fans_off, fan_speed, airflow)
+    return planning.airflow_requirement(m, areas, factors, flow)
+
+
+@mcp.tool()
+def methane_check(path: str, emissions: dict[str, float], limit_pct: float = 1.0,
+                  background_pct: float = 0.0, min_layering_number: float = 5.0,
+                  resistance_scale: dict[str, float] | None = None,
+                  fans_off: list[str] | None = None, fan_speed: dict[str, float] | None = None,
+                  airflow: str = "saved", limit: int = 30) -> dict:
+    """EXPERIMENTAL. Methane from emitting airways (emissions = {Unique No: m3/s of CH4},
+    e.g. coal faces, drained-gas leaks) mixed along the airflow: concentration in every
+    airway, the airways above limit_pct (default 1 %), the airflow each emitting airway
+    needs to keep its outlet at the limit, and the layering number (Bakke & Leach) with a
+    layering-risk flag below min_layering_number. Airflow changes as in simulate_heat."""
+    from . import planning
+    m = _load(path)
+    flow = _flows(m, resistance_scale, fans_off, fan_speed, airflow)
+    return planning.methane_check(m, emissions, limit_pct, background_pct, min_layering_number,
+                                  flow, limit)
+
+
+@mcp.tool()
+def vod_schedule(path: str, periods: list[dict], price_per_kwh: float,
+                 fans: list[str] | None = None, min_speed: float = 50.0,
+                 max_speed: float = 100.0, step: float = 5.0,
+                 compressible: bool = False) -> dict:
+    """EXPERIMENTAL. Ventilation on demand: lowest-power fan speeds for each period of
+    operation and the yearly energy and cost against running the saved speeds all the time.
+    periods = [{"name": "shift change", "hours_per_year": 730, "min_flow": {Unique No:
+    m3/s}}, ...]: each period's airflow requirement in the airways that need air then
+    (e.g. full diesel air when loaders work, less during blasting and re-entry, minimum
+    at weekends). Speeds searched as optimize_fans_tool (velocity limits kept). Write the
+    chosen speeds with edit_airways and check them in Ventsim."""
+    from . import planning
+    return planning.vod_schedule(_load(path), periods, float(price_per_kwh), fans, min_speed,
+                                 max_speed, step, compressible)
+
+
+@mcp.tool()
+def stopping_leakage(path: str, quality: str = "average",
+                     resistance: dict[str, float] | None = None,
+                     stoppings: list[str] | None = None, watch: list[str] | None = None,
+                     limit: int = 30) -> dict:
+    """EXPERIMENTAL. What if the closed airways (stoppings, doors; resistance type 1) leak?
+    Every stopping gets the leakage resistance of a quality class - sealed 2000, good 500,
+    average 100, poor 20, brattice 2 Ns2/m8 (indicative) - or its own value in 'resistance'
+    {Unique No: Ns2/m8}; 'stoppings' limits it to some. Returns the leakage through each,
+    the total and its share of the fan airflow, and the airways that lose air (watch: airways
+    to always report). Airflow from the what_if solver."""
+    from . import planning
+    return planning.stopping_leakage(_load(path), quality, resistance, stoppings,
+                                     [str(u) for u in (watch or [])], limit)
+
+
+@mcp.tool()
+def ventilation_report(path: str, out_path: str, price_per_kwh: float | None = None,
+                       limits: dict | None = None, title: str | None = None,
+                       limit: int = 25) -> dict:
+    """Write a one-file HTML report of the saved model: key figures, fans and where they
+    run on their curves, Ventsim model warnings and errors, limit checks (limits as in
+    compliance_check), fan energy (and cost with price_per_kwh) and a plan drawing coloured
+    by air velocity. Opens in any browser; print it to PDF from there. Never overwrites a
+    file."""
+    from . import report
+    dst = os.path.abspath(os.path.expanduser(out_path))
+    if not dst.lower().endswith((".html", ".htm")):
+        raise ValueError("out_path must end with .html")
+    if os.path.exists(dst):
+        raise ValueError("out_path already exists; choose a new file name")
+    html, summ = report.build(_load(path), price_per_kwh, limits, title, limit)
+    with open(dst, "w", encoding="utf-8") as f:
+        f.write(html)
+    return {"written": dst, **summ}
