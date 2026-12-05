@@ -20,12 +20,15 @@ def simulate(model: vsm.Model, flow: dict[str, float] | None = None,
              releases: list[dict] | None = None, initial_ppm: dict[str, float] | None = None,
              duration_s: float = 3600.0, dt_s: float | None = None,
              monitor: list[str] | None = None, threshold_ppm: float = 0.0,
-             dispersion: float = 0.0, record_every_s: float | None = None) -> dict:
+             dispersion: float = 0.0, record_every_s: float | None = None,
+             first_any_cell: bool = False) -> dict:
     """Run the transport. ``releases``: [{"airway": uid, "rate_m3s": gas m3/s,
     "start_s": 0, "end_s": ...}]. ``initial_ppm``: {uid: ppm at t = 0}. ``dispersion`` 0..1:
     0 = plug flow, 1 = each airway one stirred tank. Returns, for every monitored airway
     (default: those reached), the peak, its time and the time the outlet last stayed above
-    ``threshold_ppm``; plus the concentration history of the monitored airways."""
+    ``threshold_ppm``; plus the concentration history of the monitored airways.
+    ``first_any_cell``: also return, for every airway, the first time any part of it (not
+    only its outlet) was above ``threshold_ppm`` (``first_any_above_s``, None if never)."""
     net, N = thermo._network(model, flow)
     releases = releases or []
     initial_ppm = initial_ppm or {}
@@ -111,6 +114,7 @@ def simulate(model: vsm.Model, flow: dict[str, float] | None = None,
     first_seen = np.full(len(net), -1.0)
     hist_t, hist = [], []
     thr = threshold_ppm * 1e-6
+    any_seen = np.full(len(net), -1.0) if first_any_cell else None
     for k in range(1, steps + 1):
         t = k * dt_s
         node_c = np.zeros(N)
@@ -130,6 +134,9 @@ def simulate(model: vsm.Model, flow: dict[str, float] | None = None,
         t_peak = np.where(better, t, t_peak)
         t_above = np.where(out_c > thr, t, t_above)
         first_seen = np.where((first_seen < 0) & (out_c > max(thr, 1e-9)), t, first_seen)
+        if any_seen is not None:
+            hi = np.maximum.reduceat(c, start) > max(thr, 1e-9)
+            any_seen = np.where((any_seen < 0) & hi, t, any_seen)
         if k % rec_every == 0 or k == steps:
             hist_t.append(round(t, 1))
             hist.append(out_c.copy())
@@ -149,7 +156,11 @@ def simulate(model: vsm.Model, flow: dict[str, float] | None = None,
     history = {uids[i]: [round(1e6 * float(x), 2) for x in H[:, i]] for i in show}
     above_end = int(np.sum(c[last] > thr)) if threshold_ppm else None
     all_clear = float(t_above.max()) if threshold_ppm and t_above.max() >= 0 else None
-    return {"duration_s": duration_s, "dt_s": round(dt_s, 3), "cells": total,
+    extra = {}
+    if any_seen is not None:
+        extra["first_any_above_s"] = {uids[i]: (float(any_seen[i]) if any_seen[i] >= 0 else None)
+                                      for i in range(len(net))}
+    return {**extra, "duration_s": duration_s, "dt_s": round(dt_s, 3), "cells": total,
             "airways_reached": len(reached), "threshold_ppm": threshold_ppm,
             "airways_above_threshold_at_end": above_end,
             "all_below_threshold_after_s": (None if above_end else all_clear),

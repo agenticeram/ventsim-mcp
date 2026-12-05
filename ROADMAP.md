@@ -44,6 +44,14 @@ Check the tools that exist against Ventsim before adding more physics.
 | #33 | Leakage along auxiliary ventilation ducts (standalone `duct_leakage` in 0.15; inside the network open) |
 | #34 | Time-dependent contaminant transport (gas, smoke, DPM) (done in 0.16.0: steady airflow) |
 
+### 0.18: planning and emergencies
+
+New tools without a Ventsim counterpart check yet (results welcome as validation issues):
+`escape_under_smoke`, `fan_failure_matrix`, `airflow_requirement`, `methane_check`,
+`vod_schedule`, `stopping_leakage`, `ventilation_report`; pressure readings in
+`calibrate_airflow`; regulator and fan placement in `edit_airways` (placement needs a
+Ventsim re-run, like #26).
+
 ### Backlog
 
 | Issue | Task | Area |

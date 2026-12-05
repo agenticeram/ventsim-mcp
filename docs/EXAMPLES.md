@@ -42,7 +42,7 @@ experimental in the README return a `note` that says what they leave out.
 | `goal_seek` | "What speed must fan 12 run at to give 40 m3/s in airway 518?" |
 | `goal_seek_regulator` | "What regulator in 305 gives 1.5 m/s in airway 518?" / "...a 300 Pa drop across 305?" |
 | `optimize_fans_tool` | "Find fan speeds that meet the required airflows with the least power." |
-| `calibrate_airflow` | "Fit resistances so the model matches these readings: 101 = 42, 230 = 18 m3/s." |
+| `calibrate_airflow` | "Fit resistances so the model matches these readings: 101 = 42, 230 = 18 m3/s, and 180 Pa across 305." |
 | `sensitivity` | "How sensitive is the airflow in 518 to +/- 10 % on all resistances?" |
 | `fan_select` | "Pick a fan from the library for 120 m3/s at 2.5 kPa." |
 | `energy_report` | "Yearly fan energy and cost at 0.12 per kWh." |
@@ -64,19 +64,22 @@ experimental in the README return a `note` that says what they leave out.
 | `blast_clearance` | "After blasting 400 kg at faces 610 and 611 (0.04 m3 CO/kg), when can we re-enter?" |
 | `diesel_exhaust` | "DPM concentration from the model's diesel engines at 0.1 g/kWh." |
 | `radon_steady` | "Radon from 0.5 Bq/s/m2 exhalation in the ore drives 300-320." |
+| `methane_check` | "Longwall face 77 emits 0.4 m3/s of methane and the return 80 another 0.1: where are we over 1 %, and is there a layering risk?" |
 
 ## Escape and routes
 
 | Tool | Prompt |
 |---|---|
 | `escape_routes` | "Escape route length and time from every workplace to the nearest refuge or exit." |
+| `escape_under_smoke` | "A 10 MW truck fire in airway 455 making 0.3 m3/s of CO: with 2 minutes to raise the alarm, who can still reach a refuge or the surface, and whose route changes?" |
+| `fan_failure_matrix` | "If any one main fan trips, which stopes fall below their required airflow? Check pairs too." |
 | `shortest_path` | "Shortest horizontal route from airway 610 to 12, leaving out ducts under 2 m2." |
 
 ## Design and economics
 
 | Tool | Prompt |
 |---|---|
-| `edit_airways` | "In a copy, make airway 230 6 m x 5 m and set its friction factor to 0.010." |
+| `edit_airways` | "In a copy, make airway 230 6 m x 5 m and set its friction factor to 0.010." / "...add a 2.5 Ns2/m8 regulator to 305 and put two Test Fans in airway 12." |
 | `add_airways` | "Add a 300 m drive from the end of 518 to (1200, 850, -420) like airway 518." |
 | `import_dxf` | "Add the airways on layer NEW_DEV of `plan.dxf` to a copy, sized like airway 518." |
 | `export_dxf` | "Export the airways of north.vsm to DXF for AutoCAD." |
@@ -84,3 +87,7 @@ experimental in the README return a `note` that says what they leave out.
 | `airway_size_economics` | "Economic size of a 1.2 km drive carrying 150 m3/s, widths 4-8 m, 80 per m3." |
 | `duct_leakage` | "800 m of 0.9 m duct, 0.08 m3/s leakage per 100 m at 1 kPa: fan airflow for 10 m3/s at the face." |
 | `fan_upgrade_npv` | "NPV of replacing a 450 kW fan with a 380 kW one over 8 years at 10 %." |
+| `airflow_requirement` | "Stope 610: two 350 kW loaders at 80 %, 6 people, 300 kg blasts in a 1500 m3 heading with 30 min re-entry. Does it get enough air?" |
+| `vod_schedule` | "Production 5000 h/year needs 610 = 60 m3/s, nights 3000 h need 25: fan speeds per period and the yearly saving at 0.10 per kWh." |
+| `stopping_leakage` | "If the stoppings are only average quality, how much air short-circuits and what does stope 610 lose?" |
+| `ventilation_report` | "Write an HTML ventilation report of north.vsm at 0.12 per kWh." |
