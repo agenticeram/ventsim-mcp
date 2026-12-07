@@ -75,6 +75,7 @@ experimental in the README return a `note` that says what they leave out.
 | `fan_failure_matrix` | "If any one main fan trips, which stopes fall below their required airflow? Check pairs too." |
 | `shortest_path` | "Shortest horizontal route from airway 610 to 12, leaving out ducts under 2 m2." |
 | `critical_path` | "Which route sets the main fan pressure, and how much regulator pressure can the east drive take?" |
+| `regulator_balance` | "Set 20 m3/s in stope 412 and 15 in 418: what regulators, and what do the fans do?" |
 | `air_age` | "Where is the air older than 30 minutes, and how old is the air leaving the mine?" |
 | `system_curve` | "How do airflow, pressure and air power of fan 227 change between 60 and 120 % speed?" |
 

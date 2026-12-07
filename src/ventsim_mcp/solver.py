@@ -143,8 +143,12 @@ def _flow(dp, R, ps_fn, n, qfix=None):
 def solve(model: vsm.Model, resistance_scale: dict[str, float] | None = None,
           fans_off: set[str] | None = None, use_nvp: bool = True, iterations: int = 100, tol: float = 5e-3,
           fan_speed: dict[str, float] | None = None, compressible: bool = False,
-          nvp_delta: dict[str, float] | None = None):
+          nvp_delta: dict[str, float] | None = None,
+          fixed_flow: dict[str, float] | None = None):
     """fan_speed: Unique No -> new speed in % of the curve's speed (affinity laws).
+
+    fixed_flow: Unique No -> airflow (m3/s, signed end 1 -> end 2) forced in that airway,
+    like a Ventsim fixed quantity; the pressure it takes is read from the solved nodes.
 
     nvp_delta: Unique No -> change of natural ventilation pressure (Pa, end 1 -> end 2)
     added to the frozen value, e.g. from a heat change (natural.heat_coupled).
@@ -261,6 +265,8 @@ def solve(model: vsm.Model, resistance_scale: dict[str, float] | None = None,
         dens.append(mf / q_s if q_s and mf and 0.3 < mf / q_s < 3 else rho)
         if nvp_delta:
             nvp += nvp_delta.get(uid, 0.0)
+        if fixed_flow and uid in fixed_flow:
+            qfix = float(fixed_flow[uid])
         br.append((a, b, R, curve, n, uid, a, b, r, qfix, nvp))
     N = (max(max(e) for e in ends) + 1) if ends else 0
     P = np.zeros(N)
