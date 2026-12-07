@@ -48,6 +48,11 @@ def _write(path, rows):
 
 @pytest.fixture()
 def mine_path(tmp_path):
+    return _build(tmp_path)
+
+
+def _build(tmp_path, overrides=None):
+    """The synthetic mine, with per-airway field overrides, solved to a consistent state."""
     rows = []
     for uid, name, a, b, L, fan, extra in SPEC:
         d = dict.fromkeys(COLS, "")
@@ -61,6 +66,7 @@ def mine_path(tmp_path):
                   "Resistance Type": "0", "Branch Flags": "0", "Branch Flags2": "0",
                   "dieselkw": "0", "Shape Type": "0", "Pathways": "1"})
         d.update(extra)
+        d.update((overrides or {}).get(uid, {}))
         rows.append(d)
     raw = tmp_path / "raw.vsm"
     _write(raw, ["\t".join(d[c] for c in COLS) for d in rows])
@@ -322,3 +328,26 @@ def test_regulator_balance(mine_path):
     assert [x["unique_no"] for x in up["boosters_needed"]] == ["3"] and "check" not in up
     with pytest.raises(ValueError):
         server.regulator_balance(mine_path, {"1": 10.0})  # a fan airway
+
+
+def test_critical_path_regulator_slack(tmp_path):
+    # a regulator (resistance preset) in the west drive: the balanced network has the same
+    # total drop on both routes, so only leaving the regulator out shows the slack
+    p = _build(tmp_path, {"3": {"Resistance Type": "2", "Resistance Total": "0.5"}})
+    m = vsm.parse(p)
+    q = {u: abs(_q(p, u)) for u in "1234"}
+    reg = 0.5 * q["3"] ** 2 - 0.05 * q["3"] ** 2  # the regulator part of airway 3's drop
+    free = server.critical_path(p)
+    assert [x["unique_no"] for x in free["path"]][:2] == ["2", "4"]
+    slack = {s["unique_no"]: s["slack_pa"] for s in free["slack_most"]}
+    # west route friction without the regulator: shaft 1 only (airway 3 counted as 0)
+    west = 0.05 * q["1"] ** 2
+    east = 0.05 * (q["2"] ** 2 + q["4"] ** 2)
+    assert slack["1"] == pytest.approx(east - west, abs=0.3)
+    assert free["regulator_pa_on_path"] == 0.0
+    # counted as friction, the regulator hides the west route's headroom
+    both = server.critical_path(p, include_regulators=True)
+    hidden = {s["unique_no"]: s["slack_pa"] for s in both["slack_most"] + both["slack_least"]}
+    west_all = west + 0.5 * q["3"] ** 2
+    assert hidden.get("1", 0.0) == pytest.approx(max(east - west_all, 0.0), abs=0.3) or         both["path"][0]["unique_no"] == "1"
+    assert hidden.get("1", 0.0) < slack["1"] and reg > 0 and m is not None

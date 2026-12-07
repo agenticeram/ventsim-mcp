@@ -1639,20 +1639,25 @@ def regulator_balance(path: str, targets: dict[str, float]) -> dict:
 def critical_path(path: str, fan_unique_no: str | None = None,
                   resistance_scale: dict[str, float] | None = None,
                   fans_off: list[str] | None = None, fan_speed: dict[str, float] | None = None,
-                  airflow: str = "saved", min_flow: float = 0.1, top: int = 20) -> dict:
+                  airflow: str = "saved", min_flow: float = 0.1, top: int = 20,
+                  include_regulators: bool = False) -> dict:
     """EXPERIMENTAL. Critical (index) path: the intake-to-exhaust route along the airflow with
     the largest total frictional pressure drop, i.e. the route that sets the main fan duty.
     Gives the pressure profile along it (drop, share and cumulative Pa per airway, fan
     pressure on the route), the airways that dominate it, and for every other airway its
     slack: how much extra drop (a regulator) it could take before it would raise the fan
     duty. fan_unique_no forces the route through one fan. Changes and airflow as in
-    simulate_heat. Junction shock losses and natural ventilation are not included."""
+    simulate_heat. Junction shock losses and natural ventilation are not included.
+    Regulators and doors (resistance presets) are left out of the drops (free-split
+    path; with them every route of a balanced network has the same drop) unless
+    include_regulators; a regulator on the critical path is reported, it wastes fan
+    pressure."""
     from . import analysis
     m = _load(path)
     flow = _flows(m, resistance_scale, fans_off, fan_speed, airflow)
     rs = {str(k): float(v) for k, v in (resistance_scale or {}).items()}
     out = analysis.critical_path(m, flow, str(fan_unique_no) if fan_unique_no else None,
-                                 min_flow, top, rs)
+                                 min_flow, top, rs, include_regulators)
     out["airflow"] = _flow_label(flow, airflow)
     return out
 
