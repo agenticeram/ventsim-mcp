@@ -1602,6 +1602,27 @@ def system_curve(path: str, fan_unique_no: str, speeds: list[float] | None = Non
 
 
 @mcp.tool()
+def air_age(path: str, max_age_min: float | None = None,
+            resistance_scale: dict[str, float] | None = None,
+            fans_off: list[str] | None = None, fan_speed: dict[str, float] | None = None,
+            airflow: str = "saved", min_flow: float = 0.1, top: int = 20,
+            include_all: bool = False) -> dict:
+    """EXPERIMENTAL. Air age: minutes since the air entered the mine, at the exit of every
+    airway (transit time Area x Length / Q, flow-weighted where airflows meet). Lists the
+    oldest air, the mean age of the air leaving the mine, and with max_age_min the airways
+    over that limit (stale air: heat, gas, radon progeny build up with age). include_all
+    returns the age of every airway. Changes and airflow as in simulate_heat."""
+    from . import analysis
+    m = _load(path)
+    flow = _flows(m, resistance_scale, fans_off, fan_speed, airflow)
+    out = analysis.air_age(m, flow, max_age_min, min_flow, top)
+    if not include_all:
+        out.pop("ages_min")
+    out["airflow"] = _flow_label(flow, airflow)
+    return out
+
+
+@mcp.tool()
 def critical_path(path: str, fan_unique_no: str | None = None,
                   resistance_scale: dict[str, float] | None = None,
                   fans_off: list[str] | None = None, fan_speed: dict[str, float] | None = None,

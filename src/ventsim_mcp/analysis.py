@@ -212,6 +212,60 @@ def radon_dose(eec_bq_m3: float, hours_per_year: float = 2000.0,
             "msv_year": exposure * msv_per_mj_h_m3}
 
 
+def _ages(model: vsm.Model, flow: dict[str, float] | None = None, min_flow: float = 0.01):
+    """Air age (s since intake, flow-weighted at junctions) at each airway's entry, the
+    transit time through it, its downstream node and airflow: uid -> (age_in, t, v, q).
+    Airways below min_flow (m3/s) do not feed the mixing: a near-stagnant dead end would
+    otherwise bring its days-old air into the junction it leaks into."""
+    net, N = thermo._network(model, flow)
+    links, info = [], []
+    for r, uid, a, b, q in net:
+        u, v = (a, b) if q >= 0 else (b, a)
+        aq = abs(q)
+        t = model.num(r, "Area") * model.num(r, "Length") / aq if aq > thermo.MIN_MASSFLOW else 0.0
+        if aq >= min_flow:
+            links.append((u, v, aq, t))
+        info.append((uid, u, v, aq, t, r))
+    age = thermo._mix(N, links, {}, 0.0)
+    return {uid: (float(age[u]), t, v, aq, r) for uid, u, v, aq, t, r in info}, N
+
+
+def air_age(model: vsm.Model, flow: dict[str, float] | None = None,
+            max_age_min: float | None = None, min_flow: float = 0.1, top: int = 20) -> dict:
+    """Air age: minutes since the air entered the mine, at the exit of every airway.
+    Transit time through an airway = Area x Length / Q; ages are flow-weighted where
+    airflows meet (well mixed). Airways carrying less than min_flow are left out of the
+    ranking (stagnant air has no meaningful age here). Exhaust age is the flow-weighted
+    mean age leaving the mine through loose ends."""
+    ages, N = _ages(model, flow, min(min_flow, 0.01))
+    deg = [0] * N
+    rows = []
+    for uid, (a_in, t, v, q, r) in ages.items():
+        rows.append((uid, a_in + t, t, q, v, r))
+    for r_ in thermo._network(model, flow)[0]:
+        deg[r_[2]] += 1
+        deg[r_[3]] += 1
+    ranked = sorted((x for x in rows if x[3] >= min_flow), key=lambda x: -x[1])
+
+    def item(x):
+        uid, age, t, q, _v, r = x
+        return {"unique_no": uid, "name": model.value(r, "Branch Name"),
+                "age_out_min": round(age / 60.0, 2), "transit_min": round(t / 60.0, 2),
+                "airflow_m3s": round(q, 3)}
+    out_q = sum(x[3] for x in rows if deg[x[4]] == 1 and x[3] >= min_flow)
+    out_age = sum(x[3] * x[1] for x in rows if deg[x[4]] == 1 and x[3] >= min_flow)
+    res = {"airways": len(rows), "oldest": [item(x) for x in ranked[:top]],
+           "exhaust_mean_age_min": round(out_age / out_q / 60.0, 2) if out_q else None,
+           "max_age_min": round(ranked[0][1] / 60.0, 2) if ranked else None,
+           "ages_min": {x[0]: round(x[1] / 60.0, 3) for x in rows},
+           "note": "plug flow in each airway, full mixing at junctions; recirculating air "
+                   "keeps ageing round the loop, so ages there are large or unbounded"}
+    if max_age_min is not None:
+        over = [item(x) for x in ranked if x[1] / 60.0 > max_age_min]
+        res.update({"limit_min": max_age_min, "over_limit": len(over), "over": over[:top]})
+    return res
+
+
 def radon_steady(model: vsm.Model, surface_bq_s_m2: dict[str, float] | None = None,
                  point_bq_s: dict[str, float] | None = None, hours_per_year: float = 2000.0,
                  msv_per_mj_h_m3: float = ICRP137_MSV_PER_MJ_H_M3) -> dict:
@@ -237,23 +291,20 @@ def radon_steady(model: vsm.Model, surface_bq_s_m2: dict[str, float] | None = No
             s += point_bq_s[uid]
         if s:
             src_bq[uid] = s
-    links, age_links, info = [], [], []
+    ages, _N = _ages(model)
+    links, info = [], []
     for r, uid, a, b, q in net:
         u, v = (a, b) if q >= 0 else (b, a)
         aq = abs(q)
         s = src_bq.get(uid, 0.0)
         inc = s / aq if aq > thermo.MIN_MASSFLOW and s else 0.0
-        vol = model.num(r, "Area") * model.num(r, "Length")
-        t = vol / aq if aq > thermo.MIN_MASSFLOW else 0.0
         links.append((u, v, aq, inc))
-        age_links.append((u, v, aq, t))
-        info.append((uid, u, aq, inc, t))
+        info.append((uid, u, aq, inc, ages[uid][1]))
     C = thermo._mix(N, links, {}, 0.0)
-    age = thermo._mix(N, age_links, {}, 0.0)
     out = {}
     for uid, u, aq, inc, t in info:
         c = float(C[u]) + inc
-        age_s = float(age[u]) + t
+        age_s = ages[uid][0] + t
         f = equilibrium_factor(age_s)
         eec = f * c
         d = radon_dose(eec, hours_per_year, msv_per_mj_h_m3)
