@@ -279,3 +279,14 @@ def test_critical_path_and_slack(mine_path):
     assert forced["critical_drop_pa"] < r["critical_drop_pa"]
     with pytest.raises(ValueError):
         server.critical_path(mine_path, fan_unique_no="999")
+
+
+def test_system_curve(mine_path):
+    r = server.system_curve(mine_path, "1", speeds=[80, 100, 120])
+    q = [p["airflow_m3s"] for p in r["points"]]
+    assert q[0] < q[1] < q[2] and r["reversed_points"] == 0
+    s = solver.solve(vsm.parse(mine_path))
+    assert q[1] == pytest.approx(float(s["Q"][list(s["uid"]).index("1")]), abs=0.01)
+    assert r["system_curve"]["r_sys_ns2_m8"] > 0
+    with pytest.raises(ValueError):
+        server.system_curve(mine_path, "3")  # no fan

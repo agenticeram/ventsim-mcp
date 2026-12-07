@@ -1590,6 +1590,18 @@ def stopping_leakage(path: str, quality: str = "average",
 
 
 @mcp.tool()
+def system_curve(path: str, fan_unique_no: str, speeds: list[float] | None = None) -> dict:
+    """EXPERIMENTAL. One fan's operating points over a range of speeds (% of curve speed,
+    default 60-120 %), each from a full network re-solve: airflow, fan static pressure and
+    air power. Fits the system resistance curve the fan sees, P = R_sys Q^2 + P0 (P0 is
+    what the rest of the system adds: other fans, natural ventilation). For fan selection,
+    VSD planning and checking how far a speed change moves the duty."""
+    from . import analysis
+    return analysis.system_curve(_load(path), str(fan_unique_no),
+                                 [float(s) for s in speeds] if speeds else None)
+
+
+@mcp.tool()
 def critical_path(path: str, fan_unique_no: str | None = None,
                   resistance_scale: dict[str, float] | None = None,
                   fans_off: list[str] | None = None, fan_speed: dict[str, float] | None = None,

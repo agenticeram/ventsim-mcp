@@ -504,3 +504,53 @@ def critical_path(model: vsm.Model, flow: dict[str, float] | None = None,
                     "recirculation loops are crossed at no drop (their airways are listed). "
                     "An airway with slack can take a regulator of up to that pressure "
                     "without raising the fan duty"}
+
+
+def system_curve(model: vsm.Model, fan_uid: str,
+                 speeds: list[float] | None = None) -> dict:
+    """Operating points of one fan over a range of speeds, each from a full network solve
+    (the other fans and natural ventilation stay as they are), and the system resistance
+    the fan sees: R_sys = fan static pressure / Q^2, fitted over the solved points as
+    P = R_sys Q^2 + P0 (P0: pressure from the rest of the system, e.g. other fans or
+    natural ventilation; negative when they help). Air power = P x Q."""
+    speeds = sorted(speeds or [60.0, 70.0, 80.0, 90.0, 100.0, 110.0, 120.0])
+    if any(s <= 0 for s in speeds):
+        raise ValueError("speeds must be positive (% of curve speed)")
+    base = solver.solve(model)
+    uids = list(base["uid"])
+    if fan_uid not in uids:
+        raise ValueError(f"airway {fan_uid} is not in the simulated stage")
+    k = uids.index(fan_uid)
+    if base["branches"][k][3] is None:
+        raise ValueError(f"airway {fan_uid} has no fan curve")
+    row = base["branches"][k][8]
+    s0 = model.num(row, "Fan Speed", 100.0) or 100.0
+    sign = 1.0 if float(base["Q"][k]) >= 0 else -1.0
+    pts = []
+    for s in speeds:
+        sol = solver.solve(model, fan_speed={fan_uid: s})
+        i, j, R, _c, n, _u, _a, _b, _r, _qf, nv = sol["branches"][k]
+        q = float(sol["Q"][k])
+        p_fan = R * q * abs(q) - (float(sol["P"][i]) - float(sol["P"][j]) + nv)
+        pts.append({"speed_pct": s, "airflow_m3s": round(q, 3),
+                    "airflow_per_fan_m3s": round(q / n, 3),
+                    "fan_pressure_pa": round(p_fan, 1),
+                    "air_power_kw": round(p_fan * abs(q) / 1000.0, 2),
+                    "converged": sol["residual"] < 0.05,
+                    **({"reversed": True} if q * sign < 0 else {})})
+    # a reversed fan (e.g. overpowered by fans in parallel) is off the system curve
+    ok = [p for p in pts if p["airflow_m3s"] * sign > 1e-3]
+    fit = None
+    if len(ok) >= 2:
+        A = np.array([[p["airflow_m3s"] ** 2, 1.0] for p in ok])
+        y = np.array([p["fan_pressure_pa"] for p in ok])
+        (r_sys, p0), *_ = np.linalg.lstsq(A, y, rcond=None)
+        resid = y - A @ np.array([r_sys, p0])
+        fit = {"r_sys_ns2_m8": round(float(r_sys), 6), "p0_pa": round(float(p0), 1),
+               "max_misfit_pa": round(float(np.max(np.abs(resid))), 1)}
+    return {"fan": fan_uid, "name": model.value(row, "Branch Name"),
+            "current_speed_pct": s0, "points": pts, "system_curve": fit,
+            "reversed_points": sum(1 for p in pts if p.get("reversed")),
+            "note": "each point is a full re-solve with the what_if solver (affinity laws, "
+                    "saved densities); the fitted curve is what this fan sees with the rest "
+                    "of the network unchanged. Speeds beyond the fan's rating are not checked"}
