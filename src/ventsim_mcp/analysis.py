@@ -422,7 +422,8 @@ def heat_sensitivity(model: vsm.Model, targets: list[str] | None = None, runs: i
 
 def critical_path(model: vsm.Model, flow: dict[str, float] | None = None,
                   fan_uid: str | None = None, min_flow: float = 0.1, top: int = 20,
-                  resistance_scale: dict[str, float] | None = None) -> dict:
+                  resistance_scale: dict[str, float] | None = None,
+                  include_regulators: bool = False) -> dict:
     """Critical (index) path: the route from a loose intake end to a loose exhaust end,
     along the airflow, with the largest sum of frictional pressure drops. It sets the
     pressure the main fans must deliver; every other route has 'slack', the extra pressure
@@ -430,13 +431,21 @@ def critical_path(model: vsm.Model, flow: dict[str, float] | None = None,
 
     Frictional drop per airway: |Pressure Branch| when the saved airflow is used and the
     file has it, otherwise Resistance Total x Q^2. fan_uid forces the path through one fan
-    airway. Shock losses in junctions and natural ventilation are not added."""
+    airway. Shock losses in junctions and natural ventilation are not added.
+
+    Regulators, doors and stoppings (airways with a resistance preset, Resistance Type > 1,
+    as energy_report counts them) are left out of the route drops unless
+    include_regulators: in a balanced network every route between the same ends has the
+    same total drop once they are counted (Kirchhoff's loop law), so the slack would be
+    zero everywhere. Without them this is the free-split critical path; a regulator found
+    on it wastes fan pressure."""
     net, N = thermo._network(model, flow)
     deg = [0] * N
     for _r, _u, a, b, _q in net:
         deg[a] += 1
         deg[b] += 1
     edges = []  # (u, v, uid, drop, q, row)
+    regulator: dict[str, float] = {}  # drop of regulator / door airways, kept apart
     for r, uid, a, b, q in net:
         if abs(q) < min_flow:
             continue
@@ -444,6 +453,10 @@ def critical_path(model: vsm.Model, flow: dict[str, float] | None = None,
         drop = abs(pb) if flow is None and pb else (
             model.num(r, "Resistance Total") * (resistance_scale or {}).get(uid, 1.0) * q * q)
         u, v = (a, b) if q > 0 else (b, a)
+        rt = model.value(r, "Resistance Type")
+        if not include_regulators and rt.isdigit() and int(rt) > 1:
+            regulator[uid] = max(drop, 0.0)
+            drop = 0.0
         edges.append((u, v, uid, max(drop, 0.0), abs(q), r))
     if fan_uid is not None and fan_uid not in {e[2] for e in edges}:
         raise ValueError(f"airway {fan_uid} carries no airflow in the simulated stage")
@@ -535,6 +548,7 @@ def critical_path(model: vsm.Model, flow: dict[str, float] | None = None,
                         "share_pct": round(100 * d / crit, 1) if crit else 0.0,
                         "cumulative_pa": round(cum, 1), "fan": is_fan,
                         **({"leaves_loop": True} if u in loop_nodes else {}),
+                        **({"regulator_pa": round(regulator[uid], 1)} if uid in regulator else {}),
                         **({"fan_pressure_pa": round(pf, 1)} if is_fan else {})})
     on_path = {edges[k][2] for k in seq}
     slack = sorted(({"unique_no": edges[k][2], "name": model.value(edges[k][5], "Branch Name"),
@@ -545,12 +559,15 @@ def critical_path(model: vsm.Model, flow: dict[str, float] | None = None,
     return {"critical_drop_pa": round(crit, 1), "airways": len(seq),
             "length_m": round(sum(model.num(edges[k][5], "Length") for k in seq), 1),
             "fan_pressure_on_path_pa": round(fan_p, 1), "forced_fan": fan_uid,
+            "regulators_counted": include_regulators,
+            "regulator_pa_on_path": round(sum(regulator.get(edges[k][2], 0.0) for k in seq), 1),
             "path": profile,
             "largest_drops": sorted(profile, key=lambda x: -x["drop_pa"])[:top],
             "slack_most": slack[:top], "slack_least": slack[::-1][:top],
             "airways_in_loops": len(looped), "loop_airways": looped[:top],
             "loops_on_path": sum(1 for k in seq if edges[k][0] in loop_nodes),
-            "note": "frictional drops only (no junction shock, no natural ventilation); "
+            "note": "frictional drops only (no junction shock, no natural ventilation; "
+                    "regulators/doors left out unless include_regulators); "
                     "slack = critical drop minus the largest route through that airway; "
                     "recirculation loops are crossed at no drop (their airways are listed). "
                     "An airway with slack can take a regulator of up to that pressure "
