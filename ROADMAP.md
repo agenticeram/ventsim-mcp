@@ -52,6 +52,11 @@ New tools without a Ventsim counterpart check yet (results welcome as validation
 `calibrate_airflow`; regulator and fan placement in `edit_airways` (placement needs a
 Ventsim re-run, like #26).
 
+### 0.19: critical path
+
+`critical_path`: the intake-to-exhaust route with the largest frictional pressure drop, its
+pressure profile and the regulator slack of every other airway (no Ventsim check yet).
+
 ### Backlog
 
 | Issue | Task | Area |
