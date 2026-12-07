@@ -57,6 +57,12 @@ Ventsim re-run, like #26).
 `critical_path`: the intake-to-exhaust route with the largest frictional pressure drop, its
 pressure profile and the regulator slack of every other airway (no Ventsim check yet).
 
+### 0.20: fan and regulator planning
+
+`system_curve` (fan duty over speed, fitted system curve), `air_age` (minutes since intake;
+radon ages no longer fed by near-stagnant airways), `regulator_balance` (several target
+airflows at once, fixed quantity method). No Ventsim check yet.
+
 ### Backlog
 
 | Issue | Task | Area |
