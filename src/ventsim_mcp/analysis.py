@@ -605,3 +605,76 @@ def system_curve(model: vsm.Model, fan_uid: str,
             "note": "each point is a full re-solve with the what_if solver (affinity laws, "
                     "saved densities); the fitted curve is what this fan sees with the rest "
                     "of the network unchanged. Speeds beyond the fan's rating are not checked"}
+
+
+def regulator_balance(model: vsm.Model, targets: dict[str, float]) -> dict:
+    """Regulators for several target airflows at once (Ventsim's fixed quantity method):
+    each target airway is forced to its airflow (m3/s, in its saved direction), the
+    network solved, and the pressure the airway has beyond its own friction is what a
+    regulator must take: dP = (P_in - P_out + NVP) - R Q^2, R_reg = dP / Q^2. A negative dP
+    means regulators cannot give that airflow: the airway needs a booster (or the fans
+    more pressure). When all are regulators, the network is solved again with them in
+    place (no fixed flows) to check the airflows they give and the new fan duties."""
+    if not targets:
+        raise ValueError("give at least one target airway and airflow")
+    base = solver.solve(model)
+    uids = list(base["uid"])
+    sign, fixed = {}, {}
+    for u, q in targets.items():
+        if u not in uids:
+            raise ValueError(f"airway {u} is not in the simulated stage")
+        k = uids.index(u)
+        if base["branches"][k][3] is not None:
+            raise ValueError(f"airway {u} has a fan; target a plain airway")
+        if q <= 0:
+            raise ValueError("target airflows must be positive (saved direction)")
+        sign[u] = -1.0 if float(base["Q"][k]) < 0 else 1.0
+        fixed[u] = sign[u] * float(q)
+    sol = solver.solve(model, fixed_flow=fixed)
+    regs, boosters, scale = [], [], {}
+    for u in targets:
+        k = uids.index(u)
+        i, j, R, _c, _n, _u, _a, _b, r, _qf, nv = sol["branches"][k]
+        q = fixed[u]
+        avail = (float(sol["P"][i]) - float(sol["P"][j]) + nv) * sign[u]
+        friction = R * q * q
+        dp = avail - friction
+        d = {"unique_no": u, "name": model.value(r, "Branch Name"),
+             "airflow_before_m3s": round(abs(float(base["Q"][k])), 3),
+             "target_m3s": round(abs(q), 3), "friction_pa": round(friction, 1)}
+        if dp >= 0:
+            r_add = dp / (q * q)
+            scale[u] = (R + r_add) / R
+            d.update({"regulator_pa": round(dp, 1), "regulator_r_ns2_m8": round(r_add, 6),
+                      "resistance_factor": round(scale[u], 4),
+                      "opening_m2": round(_orifice_area(r_add, model.num(r, "Area")), 3)})
+            regs.append(d)
+        else:
+            d.update({"booster_pa": round(-dp, 1)})
+            boosters.append(d)
+    fans = [k for k, b in enumerate(base["branches"]) if b[3] is not None]
+
+    def fan_state(s):
+        return {uids[k]: round(abs(float(s["Q"][k])), 3) for k in fans}
+    out = {"regulators": regs, "boosters_needed": boosters,
+           "fan_airflow_before_m3s": fan_state(base),
+           "fan_airflow_fixed_m3s": fan_state(sol), "converged": sol["residual"] < 0.05}
+    if not boosters:
+        chk = solver.solve(model, resistance_scale=scale)
+        out["check"] = {u: round(abs(float(chk["Q"][uids.index(u)])), 3) for u in targets}
+        out["fan_airflow_after_m3s"] = fan_state(chk)
+    out["note"] = ("not saved: add the regulators with edit_airways ('Added Resistance' or "
+                   "resistance_scale in what_if) and confirm in Ventsim. Opening as in "
+                   "size_regulator (McPherson, standard air); a booster means regulators alone cannot "
+                   "reach that airflow. Targets on airways in series split the pressure "
+                   "arbitrarily: one regulator for the series is enough")
+    return out
+
+
+
+def _orifice_area(r_add: float, airway_area: float) -> float:
+    """Regulator opening for an added resistance, as size_regulator gives it (McPherson,
+    standard air): A_o = A / (1 + 0.759 A sqrt(R_add))."""
+    if r_add <= 0 or airway_area <= 0:
+        return airway_area
+    return airway_area / (1.0 + 0.759 * airway_area * math.sqrt(r_add))

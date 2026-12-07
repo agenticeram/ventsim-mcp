@@ -1623,6 +1623,19 @@ def air_age(path: str, max_age_min: float | None = None,
 
 
 @mcp.tool()
+def regulator_balance(path: str, targets: dict[str, float]) -> dict:
+    """EXPERIMENTAL. Regulators for several target airflows at once (Ventsim's fixed
+    quantity method): targets = {Unique No: airflow m3/s}. Each target airway is forced to
+    its airflow, the network solved, and the extra pressure each one has beyond its own
+    friction becomes a regulator (Pa, added resistance, factor, opening). Airways that
+    would need more pressure than they get are listed as needing a booster. With
+    regulators only, the network is re-solved with them in place to check the airflows
+    and the main fan duties. Nothing is saved."""
+    from . import analysis
+    return analysis.regulator_balance(_load(path), {str(k): float(v) for k, v in targets.items()})
+
+
+@mcp.tool()
 def critical_path(path: str, fan_unique_no: str | None = None,
                   resistance_scale: dict[str, float] | None = None,
                   fans_off: list[str] | None = None, fan_speed: dict[str, float] | None = None,

@@ -306,3 +306,19 @@ def test_air_age(mine_path):
     rad = server.radon_steady(mine_path, point_bq_s={"3": 100.0})
     assert rad["airways"]["5"]["air_age_min"] == pytest.approx(r["ages_min"]["5"], abs=0.002)
     assert m is not None
+
+
+def test_regulator_balance(mine_path):
+    q3, q4 = abs(_q(mine_path, "3")), abs(_q(mine_path, "4"))
+    # less air west, a little less east: two regulators, checked by re-solving
+    r = server.regulator_balance(mine_path, {"3": 0.6 * q3, "4": 0.9 * q4})
+    assert not r["boosters_needed"] and len(r["regulators"]) == 2
+    assert r["check"]["3"] == pytest.approx(0.6 * q3, rel=0.01)
+    assert r["check"]["4"] == pytest.approx(0.9 * q4, rel=0.01)
+    reg3 = next(x for x in r["regulators"] if x["unique_no"] == "3")
+    assert reg3["regulator_pa"] > 0 and 0 < reg3["opening_m2"] < 25
+    # more air west than the fans give with the east open: a booster is needed there
+    up = server.regulator_balance(mine_path, {"3": 1.5 * q3})
+    assert [x["unique_no"] for x in up["boosters_needed"]] == ["3"] and "check" not in up
+    with pytest.raises(ValueError):
+        server.regulator_balance(mine_path, {"1": 10.0})  # a fan airway
