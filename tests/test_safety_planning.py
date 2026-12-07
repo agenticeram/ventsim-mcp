@@ -255,3 +255,27 @@ def test_escape_with_fire_buoyancy(mine_path):
     r = server.escape_under_smoke(mine_path, "4", gas_m3s=0.05, heat_kw=2000, delay_s=10,
                                   duration_s=900)
     assert "airflow" in r and r["airways_assessed"] == 7
+
+
+def test_critical_path_and_slack(mine_path):
+    # the west drive made 4x harder: the route through shaft 1 becomes the critical one
+    r = server.critical_path(mine_path, resistance_scale={"3": 4.0})
+    assert r["airflow"] == "re-solved"
+    s = solver.solve(vsm.parse(mine_path), resistance_scale={"3": 4.0})
+    q = {u: abs(float(v)) for u, v in zip(s["uid"], s["Q"])}
+    d = {u: 0.05 * q[u] ** 2 for u in q}
+    d["3"] *= 4.0
+    west, east = d["1"] + d["3"], d["2"] + d["4"]
+    tail = d["5"] + d["6"]
+    assert [p["unique_no"] for p in r["path"]][-2:] == ["5", "6"]
+    assert r["critical_drop_pa"] == pytest.approx(max(west, east) + tail, abs=0.2)
+    lead = ["1", "3"] if west > east else ["2", "4"]
+    assert [p["unique_no"] for p in r["path"]][:2] == lead
+    assert r["path"][-1]["cumulative_pa"] == pytest.approx(r["critical_drop_pa"], abs=0.2)
+    other = {s["unique_no"]: s["slack_pa"] for s in r["slack_most"]}
+    assert other[("2" if lead[0] == "1" else "1")] == pytest.approx(abs(west - east), abs=0.2)
+    forced = server.critical_path(mine_path, fan_unique_no="2" if lead[0] == "1" else "1",
+                                  resistance_scale={"3": 4.0})
+    assert forced["critical_drop_pa"] < r["critical_drop_pa"]
+    with pytest.raises(ValueError):
+        server.critical_path(mine_path, fan_unique_no="999")

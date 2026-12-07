@@ -8,7 +8,7 @@ import random
 
 import numpy as np
 
-from . import solver, thermo, vsm
+from . import escape, solver, thermo, vsm
 
 RADON_DECAY = 2.1e-6  # 1/s, Rn-222 (3.82 day half-life); decay along an airway neglected
 
@@ -367,3 +367,140 @@ def heat_sensitivity(model: vsm.Model, targets: list[str] | None = None, runs: i
                   "dry_bulb_std_C": round(float(d.std(ddof=1)), 3)}
     return {"runs": runs, "spread_pct": spread_pct, "heat_sources": len(uids), "airways": out,
             "note": "uniform perturbation of every heat input, airflow fixed"}
+
+
+def critical_path(model: vsm.Model, flow: dict[str, float] | None = None,
+                  fan_uid: str | None = None, min_flow: float = 0.1, top: int = 20,
+                  resistance_scale: dict[str, float] | None = None) -> dict:
+    """Critical (index) path: the route from a loose intake end to a loose exhaust end,
+    along the airflow, with the largest sum of frictional pressure drops. It sets the
+    pressure the main fans must deliver; every other route has 'slack', the extra pressure
+    drop (e.g. a regulator) it could take before it, too, raised the fan duty.
+
+    Frictional drop per airway: |Pressure Branch| when the saved airflow is used and the
+    file has it, otherwise Resistance Total x Q^2. fan_uid forces the path through one fan
+    airway. Shock losses in junctions and natural ventilation are not added."""
+    net, N = thermo._network(model, flow)
+    deg = [0] * N
+    for _r, _u, a, b, _q in net:
+        deg[a] += 1
+        deg[b] += 1
+    edges = []  # (u, v, uid, drop, q, row)
+    for r, uid, a, b, q in net:
+        if abs(q) < min_flow:
+            continue
+        pb = model.num(r, "Pressure Branch")
+        drop = abs(pb) if flow is None and pb else (
+            model.num(r, "Resistance Total") * (resistance_scale or {}).get(uid, 1.0) * q * q)
+        u, v = (a, b) if q > 0 else (b, a)
+        edges.append((u, v, uid, max(drop, 0.0), abs(q), r))
+    if fan_uid is not None and fan_uid not in {e[2] for e in edges}:
+        raise ValueError(f"airway {fan_uid} carries no airflow in the simulated stage")
+    # air going round a closed loop has no longest route: each loop is merged into one
+    # node and its own airways are left out of the search (listed in airways_in_loops)
+    comp = escape.strong_components([(e[0], e[1]) for e in edges])
+    looped = sorted({e[2] for e in edges if comp[e[0]] == comp[e[1]]}, key=str)
+    loop_nodes = {comp[e[0]] for e in edges if comp[e[0]] == comp[e[1]]}
+    edges = [(comp[u], comp[v], *x) for u, v, *x in edges if comp[u] != comp[v]]
+    if fan_uid is not None and fan_uid not in {e[2] for e in edges}:
+        raise ValueError(f"airway {fan_uid} lies inside a recirculation loop")
+    out_adj: dict[int, list[int]] = {}
+    indeg = [0] * N
+    for k, (u, v, *_x) in enumerate(edges):
+        out_adj.setdefault(u, []).append(k)
+        indeg[v] += 1
+    order, stack = [], [n for n in range(N) if indeg[n] == 0]
+    while stack:
+        n = stack.pop()
+        order.append(n)
+        for k in out_adj.get(n, []):
+            v = edges[k][1]
+            indeg[v] -= 1
+            if indeg[v] == 0:
+                stack.append(v)
+    sources = {e[0] for e in edges if deg[e[0]] == 1}
+    sinks = {e[1] for e in edges if deg[e[1]] == 1}
+    if not sources or not sinks:
+        raise ValueError("no loose intake and exhaust ends carry airflow")
+    NEG = -math.inf
+    # longest drop from any intake end to each node, and from each node to an exhaust end
+    to_n = [NEG] * N
+    prev: dict[int, int] = {}
+    for s in sources:
+        to_n[s] = 0.0
+    for n in order:
+        if to_n[n] == NEG:
+            continue
+        for k in out_adj.get(n, []):
+            v, d = edges[k][1], edges[k][3]
+            if to_n[n] + d > to_n[v]:
+                to_n[v] = to_n[n] + d
+                prev[v] = k
+    from_n = [NEG] * N
+    nxt: dict[int, int] = {}
+    for s in sinks:
+        from_n[s] = 0.0
+    for n in reversed(order):
+        for k in out_adj.get(n, []):
+            v, d = edges[k][1], edges[k][3]
+            if from_n[v] != NEG and from_n[v] + d > from_n[n]:
+                from_n[n] = from_n[v] + d
+                nxt[n] = k
+    through = {}
+    for k, (u, v, uid, d, _q, _r) in enumerate(edges):
+        if to_n[u] != NEG and from_n[v] != NEG:
+            through[k] = to_n[u] + d + from_n[v]
+    if fan_uid is not None:
+        cand = [k for k in through if edges[k][2] == fan_uid]
+        if not cand:
+            raise ValueError(f"no intake-to-exhaust route passes airway {fan_uid}")
+        best = cand[0]
+    else:
+        if not through:
+            raise ValueError("no intake-to-exhaust route along the airflow")
+        best = max(through, key=through.get)
+    crit = through[best]
+    # rebuild: back from the chosen airway's start, forward from its end
+    seq = [best]
+    n = edges[best][0]
+    while n in prev:  # intake ends have no inflow, so this stops there
+        k = prev[n]
+        seq.insert(0, k)
+        n = edges[k][0]
+    n = edges[best][1]
+    while n in nxt:
+        k = nxt[n]
+        seq.append(k)
+        n = edges[k][1]
+    profile, cum, fan_p = [], 0.0, 0.0
+    for k in seq:
+        u, v, uid, d, q, r = edges[k]
+        cum += d
+        is_fan = model.value(r, "Fan Type") not in ("", "0")
+        pf = abs(model.num(r, "Pressure Fan")) if is_fan else 0.0
+        fan_p += pf
+        profile.append({"unique_no": uid, "name": model.value(r, "Branch Name"),
+                        "quantity_m3s": round(q, 3), "drop_pa": round(d, 1),
+                        "share_pct": round(100 * d / crit, 1) if crit else 0.0,
+                        "cumulative_pa": round(cum, 1), "fan": is_fan,
+                        **({"leaves_loop": True} if u in loop_nodes else {}),
+                        **({"fan_pressure_pa": round(pf, 1)} if is_fan else {})})
+    on_path = {edges[k][2] for k in seq}
+    slack = sorted(({"unique_no": edges[k][2], "name": model.value(edges[k][5], "Branch Name"),
+                     "quantity_m3s": round(edges[k][4], 3),
+                     "slack_pa": round(crit - t, 1)}
+                    for k, t in through.items() if edges[k][2] not in on_path),
+                   key=lambda x: -x["slack_pa"])
+    return {"critical_drop_pa": round(crit, 1), "airways": len(seq),
+            "length_m": round(sum(model.num(edges[k][5], "Length") for k in seq), 1),
+            "fan_pressure_on_path_pa": round(fan_p, 1), "forced_fan": fan_uid,
+            "path": profile,
+            "largest_drops": sorted(profile, key=lambda x: -x["drop_pa"])[:top],
+            "slack_most": slack[:top], "slack_least": slack[::-1][:top],
+            "airways_in_loops": len(looped), "loop_airways": looped[:top],
+            "loops_on_path": sum(1 for k in seq if edges[k][0] in loop_nodes),
+            "note": "frictional drops only (no junction shock, no natural ventilation); "
+                    "slack = critical drop minus the largest route through that airway; "
+                    "recirculation loops are crossed at no drop (their airways are listed). "
+                    "An airway with slack can take a regulator of up to that pressure "
+                    "without raising the fan duty"}

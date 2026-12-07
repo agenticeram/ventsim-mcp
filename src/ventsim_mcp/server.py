@@ -1590,6 +1590,28 @@ def stopping_leakage(path: str, quality: str = "average",
 
 
 @mcp.tool()
+def critical_path(path: str, fan_unique_no: str | None = None,
+                  resistance_scale: dict[str, float] | None = None,
+                  fans_off: list[str] | None = None, fan_speed: dict[str, float] | None = None,
+                  airflow: str = "saved", min_flow: float = 0.1, top: int = 20) -> dict:
+    """EXPERIMENTAL. Critical (index) path: the intake-to-exhaust route along the airflow with
+    the largest total frictional pressure drop, i.e. the route that sets the main fan duty.
+    Gives the pressure profile along it (drop, share and cumulative Pa per airway, fan
+    pressure on the route), the airways that dominate it, and for every other airway its
+    slack: how much extra drop (a regulator) it could take before it would raise the fan
+    duty. fan_unique_no forces the route through one fan. Changes and airflow as in
+    simulate_heat. Junction shock losses and natural ventilation are not included."""
+    from . import analysis
+    m = _load(path)
+    flow = _flows(m, resistance_scale, fans_off, fan_speed, airflow)
+    rs = {str(k): float(v) for k, v in (resistance_scale or {}).items()}
+    out = analysis.critical_path(m, flow, str(fan_unique_no) if fan_unique_no else None,
+                                 min_flow, top, rs)
+    out["airflow"] = _flow_label(flow, airflow)
+    return out
+
+
+@mcp.tool()
 def ventilation_report(path: str, out_path: str, price_per_kwh: float | None = None,
                        limits: dict | None = None, title: str | None = None,
                        limit: int = 25) -> dict:

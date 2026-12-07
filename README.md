@@ -59,6 +59,7 @@ Ventsim.
 | `model_check` | Ventsim warnings and errors found from the file: loose ends, duplicates, blocked fans, fans or stoppings in series, conflicting fixed flows |
 | `optimize_fans_tool` | Experimental: search fan speeds for the lowest estimated fan power that keeps named airways at their required airflow and creates no new velocity violations (`min_flow`, or `strict`) |
 | `shortest_path` | Experimental: shortest route between two airways by distance, resistance or hops (Ventsim's Shortest Path) |
+| `critical_path` | Experimental: the intake-to-exhaust route with the largest frictional pressure drop (sets the fan duty), its pressure profile, and the slack (regulator headroom) of every other airway |
 | `sensitivity` | Experimental: Monte Carlo on resistances; mean, deviation and confidence of each airway's flow (Ventsim's Sensitivity) |
 | `heat_sensitivity` | Experimental: Monte Carlo on heat inputs; spread of the leaving wet and dry bulb (Sensitivity, heat mode) |
 | `goal_seek` | Experimental: fan speed that gives a target airflow in one airway (Ventsim's Goal Seek, fan speed) |
