@@ -74,6 +74,7 @@ experimental in the README return a `note` that says what they leave out.
 | `escape_under_smoke` | "A 10 MW truck fire in airway 455 making 0.3 m3/s of CO: with 2 minutes to raise the alarm, who can still reach a refuge or the surface, and whose route changes?" |
 | `fan_failure_matrix` | "If any one main fan trips, which stopes fall below their required airflow? Check pairs too." |
 | `shortest_path` | "Shortest horizontal route from airway 610 to 12, leaving out ducts under 2 m2." |
+| `critical_path` | "Which route sets the main fan pressure, and how much regulator pressure can the east drive take?" |
 
 ## Design and economics
 

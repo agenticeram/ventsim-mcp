@@ -105,26 +105,15 @@ def distances(model: vsm.Model, blocked: set[str] | None = None) -> dict[str, di
     return out
 
 
-def recirculation(model: vsm.Model, flow: dict[str, float] | None = None,
-                  min_flow: float = 0.1) -> list[dict]:
-    """Groups of airways where the air goes round in a closed loop (strongly connected parts
-    of the directed airflow graph), with the airflow that circulates and the fans in them."""
-    rows, ends = _active(model)
-    edges = []
-    for r, (a, b) in zip(rows, ends):
-        uid = model.value(r, "Unique No")
-        q = flow[uid] if flow is not None and uid in flow else model.num(r, "Quantity")
-        if abs(q) < min_flow:
-            continue
-        u, v = (a, b) if q > 0 else (b, a)
-        edges.append((u, v, uid, abs(q), model.value(r, "Fan Type") not in ("", "0")))
+def strong_components(arcs: list[tuple[int, int]]) -> dict[int, int]:
+    """Strongly connected components of a directed graph (iterative Tarjan): node -> the
+    root node of its component."""
     succ = defaultdict(list)
-    for u, v, *_ in edges:
+    for u, v in arcs:
         succ[u].append(v)
-    # Tarjan, iterative
     index, low, on, stack, comp = {}, {}, set(), [], {}
     counter = [0]
-    nodes = {n for e in edges for n in e[:2]}
+    nodes = {n for e in arcs for n in e}
     for root in nodes:
         if root in index:
             continue
@@ -150,6 +139,23 @@ def recirculation(model: vsm.Model, flow: dict[str, float] | None = None,
                     x = stack.pop(); on.discard(x); comp[x] = n
                     if x == n:
                         break
+    return comp
+
+
+def recirculation(model: vsm.Model, flow: dict[str, float] | None = None,
+                  min_flow: float = 0.1) -> list[dict]:
+    """Groups of airways where the air goes round in a closed loop (strongly connected parts
+    of the directed airflow graph), with the airflow that circulates and the fans in them."""
+    rows, ends = _active(model)
+    edges = []
+    for r, (a, b) in zip(rows, ends):
+        uid = model.value(r, "Unique No")
+        q = flow[uid] if flow is not None and uid in flow else model.num(r, "Quantity")
+        if abs(q) < min_flow:
+            continue
+        u, v = (a, b) if q > 0 else (b, a)
+        edges.append((u, v, uid, abs(q), model.value(r, "Fan Type") not in ("", "0")))
+    comp = strong_components([(u, v) for u, v, *_ in edges])
     groups = defaultdict(list)
     for u, v, uid, q, fan in edges:
         if comp[u] == comp[v]:
