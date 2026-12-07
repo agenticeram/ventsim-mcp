@@ -290,3 +290,19 @@ def test_system_curve(mine_path):
     assert r["system_curve"]["r_sys_ns2_m8"] > 0
     with pytest.raises(ValueError):
         server.system_curve(mine_path, "3")  # no fan
+
+
+def test_air_age(mine_path):
+    m = vsm.parse(mine_path)
+    q = {u: abs(_q(mine_path, u)) for u in "123456"}
+    t = {u: 25.0 * float(server.get_airway(mine_path, u)["Length"]) / q[u] for u in q}
+    west, east = t["1"] + t["3"], t["2"] + t["4"]
+    at_e = (q["3"] * west + q["4"] * east) / (q["3"] + q["4"])
+    r = server.air_age(mine_path, max_age_min=0.0, include_all=True)
+    assert r["ages_min"]["5"] == pytest.approx((at_e + t["5"]) / 60.0, abs=0.01)
+    assert r["exhaust_mean_age_min"] == pytest.approx((at_e + t["5"] + t["6"]) / 60.0, abs=0.01)
+    assert r["oldest"][0]["unique_no"] == "6" and r["over_limit"] >= 6
+    # radon shares the age: its air age equals air_age at every airway
+    rad = server.radon_steady(mine_path, point_bq_s={"3": 100.0})
+    assert rad["airways"]["5"]["air_age_min"] == pytest.approx(r["ages_min"]["5"], abs=0.002)
+    assert m is not None
