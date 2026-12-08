@@ -95,6 +95,11 @@ re-solved at each step, timeline and reversals (#35, quasi-steady; heat travel t
 0.24.1: `heat_coupled` settles where it kept swinging (nearly still deep airways, two-step
 oscillation); Fire and Fire2 examples from about 110 unsettled airways to none.
 
+### 0.25: refuge placement
+
+`place_refuges`: fewest new refuge stations (greedy cover) so every airway, or the working
+places, is within a walking distance of a refuge or the surface.
+
 ### Backlog
 
 | Issue | Task | Area |
