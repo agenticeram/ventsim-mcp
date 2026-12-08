@@ -1553,6 +1553,69 @@ def compare_survey(path: str, measured: dict[str, float] | None = None,
 
 
 @mcp.tool()
+def ventlog_import(path: str, vlg_path: str, date_from: str | None = None,
+                   date_to: str | None = None, max_distance_m: float = 20.0,
+                   tolerance_pct: float = 10.0) -> dict:
+    """EXPERIMENTAL. Read a VentLOG survey file (.vlg) and set its stations against the
+    model: each station goes to the airway its name gives ("Unique 314") when that airway
+    is within max_distance_m, else to the nearest airway. The latest reading of each sensor
+    in the date range ('YYYY-MM-DD', inclusive) is compared with the model: airflow (AFQ)
+    and velocity (AFV) with the saved airflow, dry and wet bulb (DBT, WBT) with the mean of
+    the airway's saved in and out temperatures. Returns the stations, the deviations and
+    'measured', ready for compare_survey or calibrate_airflow. Needs
+    pip install "ventsim-mcp[ventlog]"."""
+    from . import ventlog
+    m = _load(path)
+    data = ventlog.read(os.path.abspath(os.path.expanduser(vlg_path)), date_from, date_to)
+    linked = ventlog.match(m, data["stations"], max_distance_m)
+    rows = {m.value(r, "Unique No"): r for r in m.rows()}
+    stations, unmatched, measured, flagged = [], [], {}, 0
+    tol = tolerance_pct / 100
+    for st in data["stations"]:
+        latest: dict[str, dict] = {}
+        for rd in st["readings"]:
+            if rd["sensor"] not in latest or rd["date"] > latest[rd["sensor"]]["date"]:
+                latest[rd["sensor"]] = rd
+        if st["id"] not in linked:
+            unmatched.append({"station": st["name"], "readings": len(st["readings"])})
+            continue
+        uid, dist, how = linked[st["id"]]
+        r = rows[uid]
+        q, area = abs(m.num(r, "Quantity")), m.num(r, "Area")
+        model_vals = {"AFQ": q, "AFV": q / area if area > 0 else None,
+                      "DBT": (m.num(r, "db air In") + m.num(r, "db air out")) / 2,
+                      "WBT": (m.num(r, "wb air In") + m.num(r, "wb air out")) / 2}
+        heat = any(m.num(r, c) for c in ("db air In", "db air out"))
+        comp = []
+        for sensor, rd in sorted(latest.items()):
+            item = {"sensor": sensor, "value": round(rd["value"], 3), "units": rd["units"],
+                    "date": rd["date"]}
+            mv = model_vals.get(sensor)
+            if mv is not None and (sensor in ("AFQ", "AFV") or heat):
+                item["model"] = round(mv, 3)
+                if sensor in ("AFQ", "AFV"):
+                    ref = max(abs(rd["value"]), abs(mv))
+                    item["off"] = bool(ref and abs(abs(rd["value"]) - abs(mv)) > tol * ref)
+                else:
+                    item["off"] = abs(rd["value"] - mv) > 1.0
+                flagged += item["off"]
+            comp.append(item)
+        if "AFQ" in latest:
+            measured[uid] = latest["AFQ"]["value"]
+        elif "AFV" in latest:
+            measured["v:" + uid] = latest["AFV"]["value"]
+        stations.append({"station": st["name"], "Unique No": uid,
+                         "Branch Name": m.value(r, "Branch Name"),
+                         "distance_m": round(dist, 2), "matched_by": how,
+                         "readings": len(st["readings"]), "latest": comp})
+    return {"stations": stations, "not_matched": unmatched, "flagged": flagged,
+            "measured": measured, "sensors": data["sensors"],
+            "note": "temperatures compared within 1 C of the airway mean; airflow and "
+                    "velocity within tolerance_pct. Feed 'measured' to compare_survey or "
+                    "calibrate_airflow."}
+
+
+@mcp.tool()
 def airway_size_economics(airflow_m3s: float, length_m: float, widths_m: list[float],
                           height_ratio: float = 1.0, k_factor: float = 0.012,
                           excavation_cost_per_m3: float = 100.0, price_per_kwh: float = 0.1,

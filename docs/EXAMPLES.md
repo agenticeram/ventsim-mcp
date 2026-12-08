@@ -93,6 +93,7 @@ experimental in the README return a `note` that says what they leave out.
 | `export_dxf` | "Export the airways of north.vsm to DXF for AutoCAD." |
 | `dust_spread` | "The crusher at 214 makes 300 mg/s of dust, 40 % under 4 um. Where is respirable dust over 3 mg/m3?" |
 | `render_network` | "Draw a plan of the network coloured by airflow." |
+| `ventlog_import` | "Load last month's VentLOG survey and tell me which stations disagree with the model." |
 | `airway_size_economics` | "Economic size of a 1.2 km drive carrying 150 m3/s, widths 4-8 m, 80 per m3." |
 | `duct_leakage` | "800 m of 0.9 m duct, 0.08 m3/s leakage per 100 m at 1 kPa: fan airflow for 10 m3/s at the face." |
 | `fan_upgrade_npv` | "NPV of replacing a 450 kW fan with a 380 kW one over 8 years at 10 %." |
