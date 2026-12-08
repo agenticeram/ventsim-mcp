@@ -74,6 +74,7 @@ Ventsim.
 | `compare_survey` | Experimental: survey readings (dict or CSV, e.g. a VentLOG export; airflow or velocity) against the model; flags deviations and reversed flow |
 | `airway_size_economics` | Experimental: economic airway size, excavation cost against discounted fan energy |
 | `duct_leakage` | Experimental: auxiliary duct with leakage along its length; face vs fan airflow, fan pressure and power |
+| `goal_seek_target` | Experimental: goal seek on fan speed, resistance, heat or cooling for an airflow, velocity, wet or dry bulb, or gas concentration target |
 | `radon_steady` | Experimental: steady-state radon (Bq/m3, pCi/l) from surface exhalation and point sources; air age, progeny equilibrium factor, WL, WLM/year and mSv/year (ICRP 137) |
 | `fan_upgrade_npv` | Experimental: NPV and simple payback of changing a fan's power (generic DCF, not Ventsim's costing model) |
 | `import_dxf` | Experimental: airways from DXF LINEs and polylines (optionally by layer) added to a copy, sized like a template airway |
