@@ -12,6 +12,8 @@ in resistance or fans redistributes air, then confirm in Ventsim.
 """
 from __future__ import annotations
 
+from bisect import bisect_left
+
 from collections import defaultdict
 
 import math
@@ -73,11 +75,17 @@ def _curve(model: vsm.Model) -> dict[str, dict]:
     return out
 
 
-def _fan_p(curve, q):
+def _fan_p(curve, q, _cache={}):
     """Static pressure and slope at flow q: flat below the first point, linear
     interpolation inside, and the last slope continued (down to zero) beyond the end."""
-    qs = [p[0] for p in curve]
-    ps = [p[1] for p in curve]
+    key = id(curve)
+    hit = _cache.get(key)
+    if hit is None or hit[0] is not curve:
+        hit = (curve, [p[0] for p in curve], [p[1] for p in curve])
+        if len(_cache) > 512:
+            _cache.clear()
+        _cache[key] = hit
+    _c, qs, ps = hit
     if q <= qs[0]:
         return ps[0], 0.0
     if q >= qs[-1]:
@@ -86,7 +94,7 @@ def _fan_p(curve, q):
             return 0.0, 0.0
         p = ps[-1] + slope * (q - qs[-1])
         return (p, slope) if p > 0 else (0.0, 0.0)
-    i = int(np.searchsorted(qs, q)) - 1
+    i = bisect_left(qs, q) - 1
     slope = (ps[i + 1] - ps[i]) / (qs[i + 1] - qs[i])
     return ps[i] + slope * (q - qs[i]), slope
 
@@ -124,17 +132,29 @@ def _flow(dp, R, ps_fn, n, qfix=None):
     if qfix is not None:
         return qfix, 0.0
     curve = ps_fn
-    # f(q) = R q|q| - Ps(q/n) - dp is monotone increasing, so bisect.
+    # f(q) = R q|q| - Ps(q/n) - dp is monotone increasing: Newton steps kept inside a
+    # shrinking bracket, bisection when a step would leave it (same root as plain
+    # bisection over -1e4..1e4, in far fewer curve evaluations)
     lo, hi = -1e4, 1e4
-    for _ in range(80):
-        q = 0.5 * (lo + hi)
-        ps = curve(q / n)[0] if curve else 0.0
+    q = math.copysign(math.sqrt(abs(dp) / R), dp) if R > 0 else 0.0
+    q = min(max(q, lo), hi)
+    for _ in range(100):
+        ps, sl = curve(q / n) if curve else (0.0, 0.0)
         f = R * q * abs(q) - ps - dp
         if f > 0:
             hi = q
         else:
             lo = q
-    q = 0.5 * (lo + hi)
+        if hi - lo < 1e-10 * max(1.0, abs(q)) or f == 0:
+            break
+        d = 2 * R * abs(q) - sl / n
+        qn = q - f / d if d > 0 else lo - 1.0
+        if not lo < qn < hi:
+            qn = 0.5 * (lo + hi)
+        elif abs(qn - q) < 1e-12 * max(1.0, abs(q)):
+            q = qn
+            break
+        q = qn
     slope = curve(q / n)[1] / n if curve else 0.0
     d = 2 * R * abs(q) - slope
     return q, 1.0 / max(d, 1e-9)

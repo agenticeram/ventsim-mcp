@@ -87,7 +87,7 @@ No Ventsim check yet.
 | Issue | Task | Area |
 |---|---|---|
 | #30 | Couple natural ventilation with the heat solution (done in 0.16.0, `heat_airflow_coupled`) | solver |
-| #31 | Speed up the solver on large models | solver |
+| #31 | Speed up the solver on large models (0.23: per-airway fan solve by safeguarded Newton, about 6x faster on the examples) | solver |
 | #35 | Transient fire: heat release, throttling, flow reversal (after #34) (steady simplification `fire_scenario` in 0.16; growth and throttling open) | heat & gas |
 | #36 | Rock heat: wet rock and rock age (`rock_heat` in 0.23: wet wall by the Lewis relation, rock age in the conduction film; not yet coupled into `simulate_heat`) | heat & gas |
 | #37 | `shortest_path`: horizontal, duct-free, follow-airflow modes (done in 0.16.0) | tools |
