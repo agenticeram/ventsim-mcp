@@ -87,6 +87,11 @@ No Ventsim check yet.
 `rock_heat` (sensible and latent rock heat, wet rock by the Lewis relation, rock age;
 not yet coupled into `simulate_heat`). Solver about 6x faster on large models (#31).
 
+### 0.24: growing fire
+
+`fire_growth`: heat release alpha t^2 capped by oxygen, buoyancy and hot-air throttling
+re-solved at each step, timeline and reversals (#35, quasi-steady; heat travel time open).
+
 ### Backlog
 
 | Issue | Task | Area |
