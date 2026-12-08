@@ -526,6 +526,32 @@ def simulate_heat(path: str, extra_heat_kw: dict[str, float] | None = None,
 
 
 @mcp.tool()
+def seasonal_climate(path: str, summer_db: float, summer_wb: float, winter_db: float,
+                     winter_wb: float, hottest_month: int = 7,
+                     resistance_scale: dict[str, float] | None = None,
+                     fans_off: list[str] | None = None, fan_speed: dict[str, float] | None = None,
+                     airflow: str = "saved", rock_temp: float | None = None,
+                     targets: list[str] | None = None, wb_limit: float | None = None) -> dict:
+    """EXPERIMENTAL. Underground climate month by month over a year (Ventsim's annual
+    flywheel, steady form). Surface dry and wet bulb (deg C) follow a cosine between the
+    winter and summer values, peaking in hottest_month (1-12; 1 for the southern
+    hemisphere). Each month is a steady heat solution (simulate_heat) with the rock heat
+    responding to the air temperature from the saved climate (when the airways have a rock
+    temperature or rock_temp is given). Returns the monthly surface climate, the hottest
+    wet bulb underground, the wet and dry bulb leaving 'targets' (default: the 5 hottest in
+    summer) and, with wb_limit, the months and airway counts over it. The rock's thermal
+    lag between months is not modelled, so the underground swing is an upper bound."""
+    from . import analysis
+    m = _load(path)
+    flow = _flows(m, resistance_scale, fans_off, fan_speed, airflow)
+    res = analysis.seasonal_climate(m, summer_db, summer_wb, winter_db, winter_wb,
+                                    hottest_month, flow, rock_temp,
+                                    [str(t) for t in targets] if targets else None, wb_limit)
+    res["airflow"] = _flow_label(flow, airflow)
+    return res
+
+
+@mcp.tool()
 def heat_stress(path: str, resistance_scale: dict[str, float] | None = None,
                 fans_off: list[str] | None = None, fan_speed: dict[str, float] | None = None,
                 airflow: str = "saved", extra_heat_kw: dict[str, float] | None = None,

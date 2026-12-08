@@ -695,3 +695,69 @@ def _orifice_area(r_add: float, airway_area: float) -> float:
     if r_add <= 0 or airway_area <= 0:
         return airway_area
     return airway_area / (1.0 + 0.759 * airway_area * math.sqrt(r_add))
+
+
+MONTHS = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
+
+
+def seasonal_climate(model, summer_db: float, summer_wb: float, winter_db: float,
+                     winter_wb: float, hottest_month: int = 7, flow=None,
+                     rock_temp: float | None = None, targets: list[str] | None = None,
+                     wb_limit: float | None = None, min_flow: float = 0.5) -> dict:
+    """Month by month underground climate over a year (Ventsim's annual flywheel, steady
+    form): the surface dry and wet bulb follow a cosine between the winter and summer
+    values, peaking in ``hottest_month``; each month is solved as a steady state. The rock
+    heat responds to the air temperature (rock.py) when the airways have a virgin rock
+    temperature or ``rock_temp`` is given, measured from the saved climate: in summer the
+    rock takes heat up, in winter it gives it back. The rock's stored heat from earlier
+    months (thermal lag) is not carried over, so the swing underground is an upper bound."""
+    if not 1 <= hottest_month <= 12:
+        raise ValueError("hottest_month must be 1..12")
+    if summer_wb > summer_db or winter_wb > winter_db:
+        raise ValueError("wet bulb cannot be above dry bulb")
+    rows = {model.value(r, "Unique No"): r for r in model.rows()}
+    has_rock = rock_temp is not None or any(
+        model.num(r, "Rock VRT1") > 0 or model.num(r, "Rock VRT2") > 0 for r in rows.values())
+    mid_db, amp_db = (summer_db + winter_db) / 2, (summer_db - winter_db) / 2
+    mid_wb, amp_wb = (summer_wb + winter_wb) / 2, (summer_wb - winter_wb) / 2
+
+    def solve(db, wb):
+        if has_rock:
+            return thermo.temperatures_with_rock(model, flow, None, db, None, rock_temp,
+                                                 surface_wb=wb, reference_saved_surface=True)
+        return thermo.temperatures(model, flow, None, db, None, wb)
+
+    months = []
+    for i in range(12):
+        c = math.cos(2 * math.pi * (i + 1 - hottest_month) / 12)
+        db, wb = mid_db + amp_db * c, mid_wb + amp_wb * c
+        months.append((MONTHS[i], db, min(wb, db), solve(db, min(wb, db))))
+    peak = max(months, key=lambda m: m[1])[3]
+    moving = [u for u, d in peak.items() if d["massflow"] > min_flow * 1.2]
+    if targets:
+        tg = [str(t) for t in targets if str(t) in peak]
+        missing = [str(t) for t in targets if str(t) not in peak]
+    else:
+        tg = sorted(moving, key=lambda u: -peak[u]["wb_out"])[:5]
+        missing = []
+    table = []
+    for name, db, wb, t in months:
+        row = {"month": name, "surface_db_C": round(db, 1), "surface_wb_C": round(wb, 1),
+               "max_wb_C": round(max(t[u]["wb_out"] for u in moving), 2) if moving else None,
+               "targets_wb_C": {u: round(t[u]["wb_out"], 2) for u in tg},
+               "targets_db_C": {u: round(t[u]["t_out"], 2) for u in tg}}
+        if wb_limit is not None:
+            row["airways_over_wb_limit"] = sum(1 for u in moving if t[u]["wb_out"] > wb_limit)
+        table.append(row)
+    out = {"months": table, "targets": {u: model.value(rows[u], "Branch Name") for u in tg},
+           "rock_response": has_rock,
+           "underground_swing_wb_C": {u: round(max(r["targets_wb_C"][u] for r in table)
+                                              - min(r["targets_wb_C"][u] for r in table), 2)
+                                      for u in tg},
+           "note": "each month a steady state; the rock's thermal lag between months is "
+                   "not modelled, so the underground swing is an upper bound"}
+    if missing:
+        out["targets_not_found"] = missing
+    if wb_limit is not None:
+        out["months_over_wb_limit"] = [r["month"] for r in table if r["airways_over_wb_limit"]]
+    return out
