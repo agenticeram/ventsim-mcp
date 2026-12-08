@@ -67,6 +67,7 @@ experimental in the README return a `note` that says what they leave out.
 | `contaminant_arrival` | "How long does smoke from airway 455 take to reach every airway?" |
 | `contaminant_transient` | "Release 0.05 m3/s CO in 455 for 10 minutes: peak and clearing time at 610." |
 | `blast_clearance` | "After blasting 400 kg at faces 610 and 611 (0.04 m3 CO/kg), when can we re-enter?" |
+| `fire_growth` | "A fast-growing 20 MW truck fire in 765: when does the air reverse anywhere, and is it oxygen-limited?" |
 | `diesel_exhaust` | "DPM concentration from the model's diesel engines at 0.1 g/kWh." |
 | `goal_seek_target` | "How much cooling in the decline (9) brings the wet bulb leaving 13 down to 28 C?" |
 | `radon_steady` | "Radon from 0.5 Bq/s/m2 exhalation in the ore drives 300-320." |

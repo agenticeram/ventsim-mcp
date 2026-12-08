@@ -48,6 +48,7 @@ Ventsim.
 | `fire_scenario` | Experimental, simplified: steady fire heat with buoyancy-driven airflow change, reversals, hottest airways and CO/smoke in time |
 | `contaminant_transient` | Experimental: time-dependent gas/smoke/DPM transport (release windows or an initial cloud), peak, arrival and clearing times per airway |
 | `blast_clearance` | Experimental: re-entry time after blasting (fume volume at the faces carried out until all airways are below a limit) |
+| `fire_growth` | Experimental: a fire growing as alpha t^2, capped by oxygen, with buoyancy and hot-air throttling re-solved at each step; timeline and reversals (not VentFIRE) |
 | `diesel_exhaust` | Experimental: diesel particulate (DPM) concentration and air per kW of diesel |
 | `activity_track` | Experimental: vehicles running along a route (activity tracks, distributed form): heat, moisture and DPM spread by time spent in each airway, wet bulb rise and diesel airflow along the route |
 | `compliance_check` | Airways outside velocity, diesel air, wet-bulb and escape-distance limits (your limits) |

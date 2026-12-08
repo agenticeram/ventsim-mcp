@@ -50,3 +50,32 @@ def test_fire_scenario_tool(shaft_path):
                                duration_s=600, threshold_ppm=25)
     assert out["airflow"]["iterations"] >= 1
     assert out["smoke"]["airways_reached"] >= 1
+
+
+def test_fire_growth(shaft_path):
+    from ventsim_mcp import fire
+    # oxygen: 50 m3/s of air burning down to 12 % O2
+    assert fire.oxygen_limit_kw(50.0, 1.2, 12.0) == pytest.approx(
+        50 * 1.2 * 0.232 * (8.9 / 20.9) * 13100, rel=1e-9)
+    out = server.fire_growth(shaft_path, "2", peak_kw=5000.0, growth="fast",
+                             duration_s=600, step_s=60)
+    tl = out["timeline"]
+    assert len(tl) == 10 and out["time_to_peak_s"] == pytest.approx(326, abs=1)
+    heats = [x["heat_kw"] for x in tl]
+    assert heats == sorted(heats) and heats[0] == pytest.approx(0.0469 * 3600, rel=1e-3)
+    assert heats[-1] == pytest.approx(5000.0) and not tl[-1]["oxygen_limited"]
+    assert tl[-1]["fire_temp_out_C"] > tl[0]["fire_temp_out_C"]
+    assert tl[-1]["throttled_airways"] >= 1
+    # without throttling the hot airways keep their resistance: more air through the fire
+    free = server.fire_growth(shaft_path, "2", peak_kw=5000.0, growth="fast",
+                              duration_s=600, step_s=60, throttle=False)
+    assert abs(free["timeline"][-1]["fire_airflow_m3s"]) > abs(tl[-1]["fire_airflow_m3s"])
+    # little oxygen to spare: the fire is held back
+    lean = server.fire_growth(shaft_path, "2", peak_kw=50000.0, growth=0.5,
+                              duration_s=600, step_s=120, o2_min_pct=20.0)
+    assert lean["timeline"][-1]["oxygen_limited"]
+    assert lean["timeline"][-1]["heat_kw"] < 50000.0
+    with pytest.raises(ValueError):
+        server.fire_growth(shaft_path, "2", 1000.0, growth="huge")
+    with pytest.raises(ValueError):
+        server.fire_growth(shaft_path, "2", 1000.0, duration_s=6000, step_s=10)
