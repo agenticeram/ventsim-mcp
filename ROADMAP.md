@@ -73,6 +73,15 @@ longer zero on balanced networks; regulator pressure on the path is reported apa
 drops (saved or measured airflow), compared with the model and optionally written to a copy
 as custom resistances. No Ventsim check yet.
 
+### 0.22: climate, dust, vehicles, survey files, regulators
+
+`seasonal_climate` (month by month underground climate, rock heat responding),
+`dust_spread` (steady dust with settling by particle size), `activity_track` (vehicle heat
+and exhaust spread along a route), `goal_seek_target` (fan speed, resistance, heat or
+cooling for airflow, temperature or gas targets), `ventlog_import` (VentLOG .vlg survey
+files, optional access-parser), `regulator_curve` (airflow against regulator opening).
+No Ventsim check yet.
+
 ### Backlog
 
 | Issue | Task | Area |
