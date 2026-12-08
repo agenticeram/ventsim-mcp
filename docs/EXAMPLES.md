@@ -89,6 +89,7 @@ experimental in the README return a `note` that says what they leave out.
 | `add_airways` | "Add a 300 m drive from the end of 518 to (1200, 850, -420) like airway 518." |
 | `import_dxf` | "Add the airways on layer NEW_DEV of `plan.dxf` to a copy, sized like airway 518." |
 | `export_dxf` | "Export the airways of north.vsm to DXF for AutoCAD." |
+| `dust_spread` | "The crusher at 214 makes 300 mg/s of dust, 40 % under 4 um. Where is respirable dust over 3 mg/m3?" |
 | `render_network` | "Draw a plan of the network coloured by airflow." |
 | `airway_size_economics` | "Economic size of a 1.2 km drive carrying 150 m3/s, widths 4-8 m, 80 per m3." |
 | `duct_leakage` | "800 m of 0.9 m duct, 0.08 m3/s leakage per 100 m at 1 kPa: fan airflow for 10 m3/s at the face." |

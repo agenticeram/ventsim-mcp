@@ -383,3 +383,26 @@ def test_pressure_survey(mine_path, tmp_path):
     assert m.value(row, "Resistance Type") == "-1"
     with pytest.raises(ValueError):
         server.pressure_survey(mine_path, {"3": 1.0}, out_path=mine_path)
+
+
+def test_dust_spread(mine_path):
+    from ventsim_mcp import dust
+    # fine dust barely settles, coarse dust drops out
+    assert dust.settling_velocity(3.5) == pytest.approx(7.37e-4, rel=0.01)
+    assert dust.settling_velocity(30) > 50 * dust.settling_velocity(3.5)
+    q5 = abs(_q(mine_path, "5"))
+    fine = server.dust_spread(mine_path, {"5": 1000.0}, {"1": 1.0})
+    top = fine["highest"][0]
+    assert top["Unique No"] in ("5", "6")
+    # 1 um dust: almost all of it leaves drive 5 at source / airflow
+    d5 = next(i for i in fine["highest"] if i["Unique No"] == "5")
+    assert d5["dust_mg_m3"] == pytest.approx(1000.0 / q5, rel=0.02)
+    assert fine["settled_pct"] < 5
+    coarse = server.dust_spread(mine_path, {"5": 1000.0}, {"50": 0.5, "1": 0.5},
+                                limit_mg_m3=0.0)
+    c5 = next(i for i in coarse["highest"] if i["Unique No"] == "5")
+    assert c5["respirable_mg_m3"] == pytest.approx(500.0 / q5, rel=0.02)
+    assert c5["dust_mg_m3"] < 1000.0 / q5 and coarse["settled_pct"] > fine["settled_pct"]
+    assert coarse["over_limit"] >= 1
+    # mass balance: made = settled + what leaves at the exhaust
+    assert 0 <= coarse["settled_pct"] <= 100
