@@ -15,6 +15,7 @@ keywords = ["ventsim", "mcp", "mine ventilation", "mining"]
 [project.optional-dependencies]
 test = ["pytest", "ezdxf"]
 dxf = ["ezdxf"]
+ventlog = ["access-parser>=0.0.6"]
 
 [project.scripts]
 ventsim-mcp = "ventsim_mcp.server:main"

@@ -459,3 +459,37 @@ def test_goal_seek_target(mine_path):
         server.goal_seek_target(mine_path, "colour", "1", "airflow", "5", 1, 0, 1)
     with pytest.raises(ValueError):
         server.goal_seek_target(mine_path, "fan_speed", "1", "gas_ppm", "5", 1, 50, 100)
+
+
+def test_ventlog_match(mine_path):
+    from ventsim_mcp import ventlog
+    m = vsm.parse(mine_path)
+    row = next(r for r in m.rows() if m.value(r, "Unique No") == "5")
+    mid = [(m.num(row, c + "1") + m.num(row, c + "2")) / 2 for c in "XYZ"]
+    st = [{"id": 1, "name": "S1", "description": "", "xyz": (mid[0], mid[1], mid[2] + 2)},
+          {"id": 2, "name": "far", "description": "", "xyz": (1e6, 1e6, 0)},
+          {"id": 3, "name": "no xyz", "description": "", "xyz": (None, None, None)}]
+    got = ventlog.match(m, st, 20.0)
+    assert got[1][0] == "5" and got[1][1] == pytest.approx(2.0) and got[1][2] == "nearest"
+    assert 2 not in got and 3 not in got
+    # a station named after a nearby airway keeps it even when another is nearer
+    a, b = (tuple(m.num(row, c + e) for c in "XYZ") for e in "12")
+    end = {"id": 4, "name": "Airway 5", "description": "", "xyz": b}
+    assert ventlog.match(m, [end], 20.0)[4][:1] == ("5",)
+
+
+VLG = r"C:/Program Files/Ventsim DESIGN 6/examples/SurveyBackend.vlg"
+
+
+def test_ventlog_read_sample():
+    pytest.importorskip("access_parser")
+    import os
+    if not os.path.exists(VLG):
+        pytest.skip("Ventsim's sample survey file is not installed")
+    from ventsim_mcp import ventlog
+    d = ventlog.read(VLG)
+    assert len(d["stations"]) == 10 and d["sensors"]["AFQ"] == "Airflow Volume"
+    assert all(r["sensor"] != "None" for s in d["stations"] for r in s["readings"])
+    early = ventlog.read(VLG, date_to="2010-01-01")
+    assert sum(len(s["readings"]) for s in early["stations"]) < \
+        sum(len(s["readings"]) for s in d["stations"])

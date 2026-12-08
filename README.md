@@ -72,6 +72,7 @@ Ventsim.
 | `goal_seek` | Experimental: fan speed that gives a target airflow in one airway (Ventsim's Goal Seek, fan speed) |
 | `goal_seek_regulator` | Experimental: resistance factor on a regulator or door that gives a target airflow or velocity in another airway (Goal Seek, resistance mode) |
 | `compare_survey` | Experimental: survey readings (dict or CSV, e.g. a VentLOG export; airflow or velocity) against the model; flags deviations and reversed flow |
+| `ventlog_import` | Experimental: read a VentLOG survey file (.vlg), link its stations to airways and compare the latest airflow, velocity and temperatures with the model (needs `pip install "ventsim-mcp[ventlog]"`) |
 | `airway_size_economics` | Experimental: economic airway size, excavation cost against discounted fan energy |
 | `duct_leakage` | Experimental: auxiliary duct with leakage along its length; face vs fan airflow, fan pressure and power |
 | `goal_seek_target` | Experimental: goal seek on fan speed, resistance, heat or cooling for an airflow, velocity, wet or dry bulb, or gas concentration target |
