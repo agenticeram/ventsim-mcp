@@ -27,14 +27,29 @@ def _density(model: vsm.Model, rows: dict, temps: dict) -> dict[str, float]:
     return out
 
 
+def _nvp_change(rho, rho0, dz, flow, still_flow):
+    out = {}
+    for u in rho:
+        if abs(dz[u]) <= 1e-6:
+            continue
+        w = min(abs(flow.get(u, 0.0)) / still_flow, 1.0) if still_flow > 0 else 1.0
+        out[u] = w * G * dz[u] * (rho[u] - rho0[u])
+    return out
+
+
 def heat_coupled(model: vsm.Model, extra_heat_kw: dict[str, float] | None = None,
                  resistance_scale: dict[str, float] | None = None,
                  fans_off: set[str] | None = None, fan_speed: dict[str, float] | None = None,
                  surface_temp: float | None = None, rounds: int = 40, tol_rel: float = 1e-3,
-                 relax: float = 0.3, tail: int = 6) -> dict:
+                 relax: float = 0.3, tail: int = 6, still_flow: float = 0.5) -> dict:
     """Picard iteration flow -> temperatures -> NVP -> flow with under-relaxed airflow.
     Airways whose flow keeps swinging (buoyancy against a weak airflow can be bistable)
-    are reported as unsettled; the result is the mean of the last ``tail`` iterates."""
+    are reported as unsettled; the result is the mean of the last ``tail`` iterates.
+
+    An airway carrying less than ``still_flow`` m3/s gets its NVP change scaled down by
+    |q| / still_flow: nearly still air is not heated along the airway in one direction, and
+    without this a deep airway near zero flow flips its temperature, and its NVP, every
+    time its flow changes sign, so the iteration never settles."""
     rows = {model.value(r, "Unique No"): r for r in model.rows()}
     dz = {u: model.num(r, "Z1") - model.num(r, "Z2") for u, r in rows.items()}
     rho0 = _density(model, rows, thermo.temperatures(model, None, None, None))
@@ -46,15 +61,18 @@ def heat_coupled(model: vsm.Model, extra_heat_kw: dict[str, float] | None = None
     hist: list[dict[str, float]] = []
     delta: dict[str, float] = {}
     change, it = float("inf"), 0
+    step = relax
     for it in range(1, rounds + 1):
         t = thermo.temperatures(model, flow, extra_heat_kw, surface_temp)
         rho = _density(model, rows, t)
-        delta = {u: G * dz[u] * (rho[u] - rho0[u]) for u in rho if abs(dz[u]) > 1e-6}
+        delta = _nvp_change(rho, rho0, dz, flow, still_flow)
         s = solver.solve(model, nvp_delta=delta, **kw)
         new = {u: float(q) for u, q in zip(s["uid"], s["Q"])}
         tot = sum(abs(q) for q in new.values()) or 1.0
-        change = sum(abs(new[u] - flow[u]) for u in new) / tot
-        flow = {u: (1 - relax) * flow[u] + relax * new[u] for u in new}
+        prev_change, change = change, sum(abs(new[u] - flow[u]) for u in new) / tot
+        if change > 0.9 * prev_change:  # not shrinking: oscillating, take smaller steps
+            step = max(step * 0.5, 0.02)
+        flow = {u: (1 - step) * flow[u] + step * new[u] for u in new}
         hist.append(flow)
         if change < tol_rel:
             break
@@ -65,7 +83,7 @@ def heat_coupled(model: vsm.Model, extra_heat_kw: dict[str, float] | None = None
                        key=lambda u: -swing[u])
     temps = thermo.temperatures(model, mean, extra_heat_kw, surface_temp)
     rho = _density(model, rows, temps)
-    delta = {u: G * dz[u] * (rho[u] - rho0[u]) for u in rho if abs(dz[u]) > 1e-6}
+    delta = _nvp_change(rho, rho0, dz, mean, still_flow)
     return {"flow": mean, "flow_frozen_nvp": flow_frozen, "nvp_delta": delta,
             "temperatures": temps, "iterations": it, "converged": change < tol_rel,
             "last_change_rel": change, "unsettled": unsettled, "swing": swing}
