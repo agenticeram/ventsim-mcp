@@ -167,3 +167,87 @@ def recirculation(model: vsm.Model, flow: dict[str, float] | None = None,
                     "min_loop_airflow_m3s": round(min(q for _u, q, _f in g), 3)})
     out.sort(key=lambda g: -g["min_loop_airflow_m3s"])
     return out
+
+
+def _bounded(adj, seeds: dict[int, float], cutoff: float) -> dict[int, float]:
+    """Dijkstra that stops at ``cutoff`` metres."""
+    d = {n: x for n, x in seeds.items() if x <= cutoff}
+    h = [(x, n) for n, x in d.items()]
+    heapq.heapify(h)
+    while h:
+        x, n = heapq.heappop(h)
+        if x > d.get(n, float("inf")):
+            continue
+        for v, L in adj[n]:
+            y = x + L
+            if y <= cutoff and y < d.get(v, float("inf")):
+                d[v] = y
+                heapq.heappush(h, (y, v))
+    return d
+
+
+def place_refuges(model: vsm.Model, max_m: float = 1000.0, areas: list[str] | None = None,
+                  max_new: int = 20, max_gradient: float = 0.3) -> dict:
+    """Fewest new refuge stations (greedy set cover) so that every walkable airway, or
+    every airway in ``areas``, is within ``max_m`` walking metres of a refuge or the
+    surface. A refuge goes at a junction that touches an airway no steeper than
+    ``max_gradient`` (rise / length; not in a shaft or raise)."""
+    if max_m <= 0:
+        raise ValueError("max_m must be positive")
+    d = distances(model)
+    rows, ends = _active(model)
+    imp = impassable_types(model)
+    adj = defaultdict(list)
+    info = {}
+    flat_nodes = set()
+    for r, (a, b) in zip(rows, ends):
+        uid = model.value(r, "Unique No")
+        L = model.num(r, "Length")
+        if model.value(r, "Resistance Type") in imp:
+            continue
+        adj[a].append((b, L))
+        adj[b].append((a, L))
+        info[uid] = (a, b, L, model.value(r, "Branch Name"))
+        dz = abs(model.num(r, "Z2") - model.num(r, "Z1"))
+        if L > 0 and dz / L <= max_gradient:
+            flat_nodes.update((a, b))
+    want = [str(u) for u in areas] if areas else list(info)
+    missing = [u for u in want if u not in info]
+    want = [u for u in want if u in info]
+    far = [u for u in want if d[u]["to_refuge"] is None or d[u]["to_refuge"] > max_m]
+    # which candidate junctions would cover each far airway
+    covers: dict[int, set[str]] = defaultdict(set)
+    for u in far:
+        a, b, L, _n = info[u]
+        reach = _bounded(adj, {a: L / 2, b: L / 2}, max_m)
+        for n in reach:
+            if n in flat_nodes:
+                covers[n].add(u)
+    left = set(far)
+    picks = []
+    while left and len(picks) < max_new:
+        best = max(covers, key=lambda n: len(covers[n] & left), default=None)
+        if best is None or not covers[best] & left:
+            break
+        got = covers[best] & left
+        left -= got
+        picks.append((best, got))
+    at_node: dict[int, list[str]] = defaultdict(list)
+    for u, (a, b, _L, _n) in info.items():
+        at_node[a].append(u)
+        at_node[b].append(u)
+    out_picks = []
+    for node, got in picks:
+        at = sorted(at_node[node], key=lambda u: -info[u][2])
+        out_picks.append({"junction": node, "next_to_airways": at[:3],
+                          "airways_covered": len(got),
+                          "length_covered_m": round(sum(info[u][2] for u in got), 1)})
+    unreachable = sorted(u for u in left if not any(u in c for c in covers.values()))
+    return {"max_walk_m": max_m, "airways_checked": len(want),
+            "beyond_reach_now": len(far),
+            "existing_refuges": sum(1 for x in d.values() if x["refuge"]),
+            "new_refuges": out_picks, "still_beyond_reach": len(left),
+            "no_site_within_reach": unreachable[:50],
+            "not_in_model": missing,
+            "note": "greedy cover (near the fewest, not proven minimal); walking distance as "
+                    "escape_routes; capacity and supply duration not checked"}

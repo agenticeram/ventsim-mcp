@@ -1074,6 +1074,22 @@ def escape_routes(path: str, unique_no: str | None = None, blocked: list[str] | 
 
 
 @mcp.tool()
+def place_refuges(path: str, max_walk_m: float = 1000.0, areas: list[str] | None = None,
+                  max_new: int = 20, max_gradient: float = 0.3, stage: int | None = None) -> dict:
+    """EXPERIMENTAL. Where to put new refuge stations so that every walkable airway (or
+    every airway in 'areas', e.g. the working places) is within max_walk_m walking metres
+    of a refuge or the surface, with as few new refuges as a greedy cover finds (at most
+    max_new). Walking distance as escape_routes (stoppings cannot be walked). A refuge goes
+    at a junction beside an airway no steeper than max_gradient (rise / length). Returns
+    the junctions with the airways beside them, what each covers, and what stays out of
+    reach. Capacity, supply duration and fresh-air base rules are not checked."""
+    from . import escape
+    return escape.place_refuges(_load(path, stage), float(max_walk_m),
+                                [str(a) for a in areas] if areas else None, int(max_new),
+                                float(max_gradient))
+
+
+@mcp.tool()
 def recirculation_check(path: str, resistance_scale: dict[str, float] | None = None,
                         fans_off: list[str] | None = None, fan_speed: dict[str, float] | None = None,
                         airflow: str = "saved", min_flow: float = 0.1) -> dict:

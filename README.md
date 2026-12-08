@@ -42,6 +42,7 @@ Ventsim.
 | `cooling_required` | Experimental: cooling (kW, TR) in one airway that brings target airways to a wet-bulb limit (sensible only) |
 | `contaminant_spread` | Experimental: steady-state gas / smoke concentration downstream of release points |
 | `escape_routes` | Walking distance from every airway to the surface and to the nearest refuge (Ventsim's own rule), optionally with airways blocked |
+| `place_refuges` | Experimental: fewest new refuge stations (greedy cover) so every airway, or the working places, is within a walking distance of a refuge or the surface |
 | `recirculation_check` | Closed loops in the airflow (fan recirculation and other circulating air) |
 | `contaminant_arrival` | Time for smoke or gas to reach each airway from release points |
 | `heat_airflow_coupled` | Experimental: airflow and heat solved together, natural ventilation follows the air temperature (buoyancy, flow reversal) |

@@ -517,3 +517,46 @@ def test_regulator_curve(mine_path):
     assert not small["opening"]["reachable"]
     with pytest.raises(ValueError):
         server.regulator_curve(mine_path, "3", frame_area_m2=100.0)
+
+
+def test_place_refuges(mine_path):
+    from ventsim_mcp import escape
+    m = vsm.parse(mine_path)
+    d = escape.distances(m)
+    far = max(x["to_refuge"] for x in d.values() if x["to_refuge"] is not None)
+    # everything already within reach: nothing to add
+    ok = server.place_refuges(mine_path, max_walk_m=far + 1)
+    assert ok["beyond_reach_now"] == 0 and ok["new_refuges"] == []
+    # a tighter limit: new refuges cover every airway that was out of reach
+    lim = far * 0.5
+    r = server.place_refuges(mine_path, max_walk_m=lim, max_gradient=10.0)
+    assert r["beyond_reach_now"] > 0 and r["new_refuges"]
+    assert r["still_beyond_reach"] == 0
+    assert sum(p["airways_covered"] for p in r["new_refuges"]) == r["beyond_reach_now"]
+    # check it independently: from the chosen junctions every far airway is within lim
+    rows, ends = escape._active(m)
+    info = {m.value(x, "Unique No"): (a, b, m.num(x, "Length")) for x, (a, b) in zip(rows, ends)}
+    picks = {p["junction"] for p in r["new_refuges"]}
+    for u, x in d.items():
+        if x["impassable"] or (x["to_refuge"] is not None and x["to_refuge"] <= lim):
+            continue
+        a, b, L = info[u]
+        reach = escape._bounded(_adj(m), {a: L / 2, b: L / 2}, lim)
+        assert picks & set(reach), u
+    # only some airways asked about
+    one = server.place_refuges(mine_path, max_walk_m=lim, areas=["5", "99"], max_gradient=10.0)
+    assert one["airways_checked"] == 1 and one["not_in_model"] == ["99"]
+
+
+def _adj(m):
+    from collections import defaultdict
+    from ventsim_mcp import escape
+    rows, ends = escape._active(m)
+    imp = escape.impassable_types(m)
+    adj = defaultdict(list)
+    for x, (a, b) in zip(rows, ends):
+        if m.value(x, "Resistance Type") in imp:
+            continue
+        adj[a].append((b, m.num(x, "Length")))
+        adj[b].append((a, m.num(x, "Length")))
+    return adj
