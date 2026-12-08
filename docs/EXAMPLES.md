@@ -43,6 +43,7 @@ experimental in the README return a `note` that says what they leave out.
 | `goal_seek_regulator` | "What regulator in 305 gives 1.5 m/s in airway 518?" / "...a 300 Pa drop across 305?" |
 | `optimize_fans_tool` | "Find fan speeds that meet the required airflows with the least power." |
 | `calibrate_airflow` | "Fit resistances so the model matches these readings: 101 = 42, 230 = 18 m3/s, and 180 Pa across 305." |
+| `pressure_survey` | "Hose readings: 74 Pa across 9 and 31 Pa across 12 at 48 m3/s. What k factors, and which airways are off the model?" |
 | `sensitivity` | "How sensitive is the airflow in 518 to +/- 10 % on all resistances?" |
 | `fan_select` | "Pick a fan from the library for 120 m3/s at 2.5 kPa." |
 | `energy_report` | "Yearly fan energy and cost at 0.12 per kWh." |
