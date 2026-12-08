@@ -1196,6 +1196,32 @@ def diesel_exhaust(path: str, emission_g_per_kwh: float, load_factor: float = 1.
 
 
 @mcp.tool()
+def activity_track(path: str, route: list[str], vehicles: list[dict],
+                   diesel_efficiency: float = 0.34, latent_fraction: float = 0.25,
+                   air_per_kw_m3s: float = 0.06,
+                   resistance_scale: dict[str, float] | None = None,
+                   fans_off: list[str] | None = None, fan_speed: dict[str, float] | None = None,
+                   airflow: str = "saved", top: int = 20) -> dict:
+    """EXPERIMENTAL. Vehicles running along a route (Ventsim's activity tracks, distributed
+    form). 'route' = airway Unique Nos in order (shortest_path gives one); 'vehicles' =
+    [{"name": "truck", "count": 3, "power_kw": 400, "load_factor": 0.6, "speed_kmh": 12,
+    "trips_per_hour": 2, "electric": false, "dpm_g_per_kwh": 0.05}] (without trips_per_hour
+    the vehicles cycle on the route all the time). Heat and DPM are spread over the route
+    by the time spent in each airway: a diesel releases power x load / diesel_efficiency,
+    latent_fraction of it as moisture; an electric vehicle its power x load. Returns along
+    the route the average vehicles, heat, airflow, DPM, wet bulb and its rise, the airflow
+    a diesel fleet needs (air_per_kw_m3s per kW), and the largest rises downstream. No
+    piston effect. Airflow changes as in simulate_heat."""
+    from . import activity
+    m = _load(path)
+    flow = _flows(m, resistance_scale, fans_off, fan_speed, airflow)
+    res = activity.assess(m, [str(u) for u in route], vehicles, flow, diesel_efficiency,
+                          latent_fraction, air_per_kw_m3s, top)
+    res["airflow"] = _flow_label(flow, airflow)
+    return res
+
+
+@mcp.tool()
 def compliance_check(path: str, limits: dict | None = None, check_wet_bulb: bool = True,
                      limit: int = 30) -> dict:
     """Airways outside ventilation limits: low and high air velocity (shafts have their own
