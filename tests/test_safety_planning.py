@@ -406,3 +406,31 @@ def test_dust_spread(mine_path):
     assert coarse["over_limit"] >= 1
     # mass balance: made = settled + what leaves at the exhaust
     assert 0 <= coarse["settled_pct"] <= 100
+
+
+def test_activity_track(mine_path):
+    from ventsim_mcp import activity
+    m = vsm.parse(mine_path)
+    # two trucks cycling on drives 3 and 5: they spend time in proportion to length
+    s = activity.spread(m, ["3", "5"], [{"count": 2, "power_kw": 100, "load_factor": 0.5}])
+    a = s["airways"]
+    assert a["3"]["vehicles"] + a["5"]["vehicles"] == pytest.approx(2.0)
+    L3, L5 = (m.num(next(r for r in m.rows() if m.value(r, "Unique No") == u), "Length")
+              for u in ("3", "5"))
+    assert a["3"]["vehicles"] / a["5"]["vehicles"] == pytest.approx(L3 / L5)
+    fuel = 2 * 100 * 0.5 / 0.34
+    assert sum(d["sensible_kw"] + d["latent_kw"] for d in a.values()) == pytest.approx(fuel)
+    # trips: 4 passes an hour at 10 km/h -> 4 x route / 10 km vehicles on average
+    t = activity.spread(m, ["3", "5"], [{"count": 1, "power_kw": 100, "trips_per_hour": 4,
+                                         "speed_kmh": 10, "electric": True}])
+    assert sum(d["vehicles"] for d in t["airways"].values()) == pytest.approx(
+        4 * (L3 + L5) / 10000.0)
+    assert all(d["dpm_g_s"] == 0 and d["diesel_kw"] == 0 for d in t["airways"].values())
+    r = server.activity_track(mine_path, ["3", "5"],
+                              [{"count": 2, "power_kw": 300, "load_factor": 0.6,
+                                "dpm_g_per_kwh": 0.1}])
+    by = {x["Unique No"]: x for x in r["route"]}
+    assert by["5"]["wet_bulb_rise_C"] > 0 and by["5"]["dpm_mg_m3"] > 0
+    assert r["total_heat_kw"] == pytest.approx(2 * 300 * 0.6 / 0.34, rel=1e-3)
+    with pytest.raises(ValueError):
+        server.activity_track(mine_path, ["3", "99"], [{"power_kw": 1}])
