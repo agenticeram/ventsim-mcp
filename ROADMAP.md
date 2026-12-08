@@ -92,6 +92,9 @@ not yet coupled into `simulate_heat`). Solver about 6x faster on large models (#
 `fire_growth`: heat release alpha t^2 capped by oxygen, buoyancy and hot-air throttling
 re-solved at each step, timeline and reversals (#35, quasi-steady; heat travel time open).
 
+0.24.1: `heat_coupled` settles where it kept swinging (nearly still deep airways, two-step
+oscillation); Fire and Fire2 examples from about 110 unsettled airways to none.
+
 ### Backlog
 
 | Issue | Task | Area |
