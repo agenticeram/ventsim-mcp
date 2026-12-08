@@ -632,6 +632,58 @@ def contaminant_spread(path: str, sources: dict[str, float] | None = None,
 
 
 @mcp.tool()
+def dust_spread(path: str, sources_mg_s: dict[str, float],
+                sizes_um: dict[str, float] | None = None, particle_density: float = 2000.0,
+                respirable_um: float = 4.0, limit_mg_m3: float | None = None,
+                resistance_scale: dict[str, float] | None = None,
+                fans_off: list[str] | None = None, fan_speed: dict[str, float] | None = None,
+                airflow: str = "saved", top: int = 30) -> dict:
+    """EXPERIMENTAL. Steady-state dust (Ventsim's dust simulation, steady form):
+    'sources_mg_s' = {Unique No: dust made in the airway, mg/s} (crusher, tipple, loading,
+    roads), 'sizes_um' = {diameter um: mass fraction} (default {"3.5": 1}). Dust is carried
+    with the air, mixed at junctions and settles to the floor at its Stokes velocity
+    (particle_density kg/m3); shafts have no floor. Returns the dustiest airways (total and
+    respirable mg/m3, respirable = sizes up to respirable_um), those over limit_mg_m3
+    (respirable), and where the dust settles (kg/day). No re-entrainment or coagulation.
+    Airflow changes as in simulate_heat."""
+    from . import dust
+    m = _load(path)
+    flow = _flows(m, resistance_scale, fans_off, fan_speed, airflow)
+    rows = {m.value(r, "Unique No"): r for r in m.rows()}
+    src = {str(k): float(v) for k, v in sources_mg_s.items()}
+    missing = [u for u in src if u not in rows]
+    sizes = {float(k): float(v) for k, v in (sizes_um or {"3.5": 1.0}).items()}
+    c = dust.concentrations(m, src, sizes, particle_density, flow)
+    items = []
+    for u, d in c.items():
+        if d["airflow"] < 1e-6 or d["c_out"] < 1e-3:
+            continue
+        resp = sum(v for k, v in d["by_size"].items() if k <= respirable_um)
+        items.append({"Unique No": u, "Branch Name": m.value(rows[u], "Branch Name"),
+                      "dust_mg_m3": round(d["c_out"], 3), "respirable_mg_m3": round(resp, 3),
+                      "airflow_m3s": round(d["airflow"], 2),
+                      "settled_kg_day": round(d["settled_mg_s"] * 86400 / 1e6, 3)})
+    items.sort(key=lambda i: -i["dust_mg_m3"])
+    made = sum(src.values())
+    settled = sum(d["settled_mg_s"] for d in c.values())
+    out = {"airflow": _flow_label(flow, airflow), "dusty_airways": len(items),
+           "highest": items[:top],
+           "most_settling": sorted(items, key=lambda i: -i["settled_kg_day"])[:10],
+           "made_kg_day": round(made * 86400 / 1e6, 3),
+           "settled_pct": round(100 * settled / made, 1) if made else None,
+           "settling_velocity_ms": {str(k): round(dust.settling_velocity(k, particle_density), 6)
+                                    for k in sizes},
+           "note": "steady state, fully mixed at junctions, no re-entrainment"}
+    if missing:
+        out["not_in_model"] = missing
+    if limit_mg_m3 is not None:
+        over = [i for i in items if i["respirable_mg_m3"] > limit_mg_m3]
+        out["over_limit"] = len(over)
+        out["over_limit_airways"] = [i["Unique No"] for i in over][:top]
+    return out
+
+
+@mcp.tool()
 def render_network(path: str, out_path: str, view: str = "plan", color_by: str = "Velocity m/s",
                    highlight: list[str] | None = None, width_px: int = 1600) -> str:
     """Draw the airways of the simulated stage to an SVG file (opens in any browser).

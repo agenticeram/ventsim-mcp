@@ -54,6 +54,7 @@ Ventsim.
 | `pressure_survey` | Experimental: resistance and friction factor of each airway from a pressure survey (measured drop, saved or measured airflow), compared with the model; optionally written to a copy as custom resistances |
 | `list_stages` | Stages in the model; most analysis tools take `stage=` to study another one |
 | `write_results` | Experimental: write a **copy** with this server's airflow and temperatures in it |
+| `dust_spread` | Experimental: steady-state dust from sources in mg/s, by particle size, settling to the floor along the way; respirable dust against a limit and where it settles |
 | `render_network` | Draw the network to SVG (plan or section), coloured by any field, fans marked, paths highlighted |
 | `export_csv` | Airways to CSV, any columns |
 | `edit_airways` | Experimental: write a **copy** with changed Notes / Group / Branch Name, fan speed or fan on/off, airway size, length or friction factor (resistance follows), parallel airways (Pathways), an airway closed, or a fixed airflow (`Fixed Flow`: m3/s, or `off`) |
