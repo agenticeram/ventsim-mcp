@@ -351,3 +351,35 @@ def test_critical_path_regulator_slack(tmp_path):
     west_all = west + 0.5 * q["3"] ** 2
     assert hidden.get("1", 0.0) == pytest.approx(max(east - west_all, 0.0), abs=0.3) or         both["path"][0]["unique_no"] == "1"
     assert hidden.get("1", 0.0) < slack["1"] and reg > 0 and m is not None
+
+
+def test_pressure_survey(mine_path, tmp_path):
+    q3 = abs(_q(mine_path, "3"))
+    # drift 3: twice the model drop at the saved airflow; drift 4: drop and airflow given
+    r = server.pressure_survey(mine_path, {"3": 0.1 * q3 * q3, "4": [0.05 * 4.0, 2.0],
+                                           "99": 10.0})
+    by = {d["Unique No"]: d for d in r["airways"]}
+    assert by["3"]["resistance_ns2m8"] == pytest.approx(0.1, rel=1e-3)
+    assert by["3"]["ratio_to_model"] == pytest.approx(2.0, rel=1e-3)
+    assert by["3"]["outside_tolerance"] and by["3"]["airflow_from"] == "model"
+    assert by["4"]["resistance_ns2m8"] == pytest.approx(0.05, rel=1e-3)
+    assert not by["4"]["outside_tolerance"] and by["4"]["airflow_from"] == "measured"
+    # k = R A^3 / (P L) for a 5 x 5 m airway
+    L = vsm.parse(mine_path).num(
+        next(x for x in vsm.parse(mine_path).rows()
+             if vsm.parse(mine_path).value(x, "Unique No") == "3"), "Length")
+    assert by["3"]["k_factor_kgm3"] == pytest.approx(0.1 * 25 ** 3 / (20 * L), rel=1e-3)
+    assert r["not_in_model"] == ["99"] and r["flagged"] == 1
+    # survey at lower density: the standard-density resistance is higher
+    lo = server.pressure_survey(mine_path, {"4": [0.2, 2.0]}, air_density=1.0)
+    assert lo["airways"][0]["resistance_ns2m8"] == pytest.approx(0.06, rel=1e-3)
+    # written as custom resistance to a copy
+    out = str(tmp_path / "surveyed.vsm")
+    w = server.pressure_survey(mine_path, {"3": 0.1 * q3 * q3}, out_path=out)
+    assert w["applied"] == ["3"]
+    m = vsm.parse(out)
+    row = next(x for x in m.rows() if m.value(x, "Unique No") == "3")
+    assert m.num(row, "Resistance Total") == pytest.approx(0.1, rel=1e-3)
+    assert m.value(row, "Resistance Type") == "-1"
+    with pytest.raises(ValueError):
+        server.pressure_survey(mine_path, {"3": 1.0}, out_path=mine_path)

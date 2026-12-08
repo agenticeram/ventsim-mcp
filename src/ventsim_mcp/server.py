@@ -1160,6 +1160,27 @@ def energy_report(path: str, price_per_kwh: float, hours_per_year: float = 8760.
 
 
 @mcp.tool()
+def pressure_survey(path: str, readings: dict[str, float | list[float]],
+                    air_density: float = 1.2, tolerance_pct: float = 25.0,
+                    out_path: str | None = None) -> dict:
+    """EXPERIMENTAL. Pressure survey: resistance and friction factor of each surveyed airway
+    from its measured frictional pressure drop. 'readings' = {Unique No: drop Pa} (the
+    model's saved airflow is used) or {Unique No: [drop Pa, airflow m3/s]}. R = dP/Q^2 at
+    standard density (air_density = density at the survey), k = R A^3 / (P L); compared
+    with the model and flagged beyond tolerance_pct. With out_path the measured resistances
+    are written to a copy as custom resistances; run simulate_airflow on the copy."""
+    from . import survey
+    m = vsm.parse(_out_path(path, out_path)[0]) if out_path else _load(path)
+    res = survey.pressure_survey(m, readings, air_density, tolerance_pct)
+    if out_path:
+        _, dst = _out_path(path, out_path)
+        res["written"] = dst
+        res["applied"] = survey.apply_resistances(m, res["airways"])
+        vsm.dump(m, dst)
+    return res
+
+
+@mcp.tool()
 def calibrate_airflow(path: str, measured: dict[str, float] | None = None,
                       adjustable: list[str] | None = None, max_factor: float = 20.0,
                       from_inputs: bool = False,

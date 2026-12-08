@@ -50,6 +50,7 @@ Ventsim.
 | `fan_select` | Fans from the model's fan library that meet a duty, with speed, efficiency, power and stall margin |
 | `energy_report` | Fan energy and yearly cost, and the airways where the air power is lost |
 | `calibrate_airflow` | Experimental: fit airway resistances to measured airflows (survey calibration) |
+| `pressure_survey` | Experimental: resistance and friction factor of each airway from a pressure survey (measured drop, saved or measured airflow), compared with the model; optionally written to a copy as custom resistances |
 | `list_stages` | Stages in the model; most analysis tools take `stage=` to study another one |
 | `write_results` | Experimental: write a **copy** with this server's airflow and temperatures in it |
 | `render_network` | Draw the network to SVG (plan or section), coloured by any field, fans marked, paths highlighted |
