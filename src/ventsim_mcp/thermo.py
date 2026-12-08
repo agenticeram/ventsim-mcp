@@ -110,17 +110,19 @@ def rel_humidity(db: float, x: float, p: float) -> float:
 def temperatures(model: vsm.Model, flow: dict[str, float] | None = None,
                  extra_heat_kw: dict[str, float] | None = None,
                  surface_temp: float | None = None,
-                 extra_latent_kw: dict[str, float] | None = None) -> dict[str, dict]:
+                 extra_latent_kw: dict[str, float] | None = None,
+                 surface_wb: float | None = None) -> dict[str, dict]:
     """Dry- and wet-bulb temperature in and out of every airway of the simulated stage.
 
     ``flow``: airflow per Unique No (m3/s, sign along end 1 -> end 2); saved airflow if
     omitted. ``surface_temp``: intake air temperature; by default the temperature Ventsim
-    saved at each intake. Moisture: each airway adds the latent heat Ventsim saved
+    saved at each intake; ``surface_wb`` (with ``surface_temp``) sets the intake moisture
+    too, otherwise the saved intake moisture is kept. Moisture: each airway adds the latent heat Ventsim saved
     ('Calc Latent', water evaporated = kW / 2450) plus ``extra_latent_kw``; moisture mixes
     by mass at junctions; wet bulb follows from dry bulb, moisture and pressure."""
     extra = extra_heat_kw or {}
     extra_l = extra_latent_kw or {}
-    xlinks, xintake = [], {}
+    xlinks, xintake, pintake = [], {}, {}
     net, N = _network(model, flow)
     links, info = [], []
     intake: dict[int, list[float]] = {}
@@ -181,6 +183,7 @@ def temperatures(model: vsm.Model, flow: dict[str, float] | None = None,
         info.append((uid, u, v, m, dT, heat, dx, latent, pin, pout))
         intake.setdefault(u, []).append(model.num(r, "db air In"))
         xintake.setdefault(u, []).append(xi_s)
+        pintake.setdefault(u, []).append(pin)
     has_in = np.zeros(N, bool)
     for _u, v, m, _d in links:
         if m > 0:
@@ -195,6 +198,10 @@ def temperatures(model: vsm.Model, flow: dict[str, float] | None = None,
                 fixed[k] = float(np.median(ts)) if ts else 20.0
     T = _mix(N, links, fixed, 20.0 if surface_temp is None else float(surface_temp))
     xfixed = {k: float(np.median(xs)) for k, xs in xintake.items() if not has_in[k] and xs}
+    if surface_wb is not None and surface_temp is not None:
+        for k in xfixed:
+            xfixed[k] = moisture(float(surface_temp), min(float(surface_wb), float(surface_temp)),
+                                 float(np.median(pintake[k])))
     X = _mix(N, xlinks, xfixed, 0.01)
     out = {}
     for uid, u, v, m, dT, heat, dx, latent, pin, pout in info:
@@ -278,10 +285,13 @@ def temperatures_with_rock(model: vsm.Model, flow: dict[str, float] | None = Non
                            surface_temp: float | None = None,
                            extra_latent_kw: dict[str, float] | None = None,
                            rock_temp: float | None = None, iterations: int = 6,
-                           tol: float = 0.01) -> dict[str, dict]:
+                           tol: float = 0.01, surface_wb: float | None = None,
+                           reference_saved_surface: bool = False) -> dict[str, dict]:
     """``temperatures`` plus the change of rock-to-air heat with airflow and air temperature
     (see rock.py). The rock term is the difference from the saved state, so an unchanged
-    model is returned exactly as ``temperatures`` gives it. Airways with no rock temperature
+    model is returned exactly as ``temperatures`` gives it. With
+    ``reference_saved_surface`` the rock change is measured from the saved intake climate,
+    so a hotter or colder surface changes the rock heat as well (seasons). Airways with no rock temperature
     (no 'Rock VRT' and no ``rock_temp``) get no change. Iterated because the air temperature
     the rock sees depends on the heat it adds."""
     from . import rock
@@ -290,7 +300,8 @@ def temperatures_with_rock(model: vsm.Model, flow: dict[str, float] | None = Non
     extra = dict(extra_heat_kw or {})
     # the saved state: the air temperatures the saved heat corresponds to (saved airflow,
     # no extra sources). The rock change is measured from it.
-    base = temperatures(model, None, None, surface_temp, None)
+    base = temperatures(model, None, None, None if reference_saved_surface else surface_temp,
+                        None, None if reference_saved_surface else surface_wb)
     rows = {}
     for r, uid, _a, _b, q in net:
         t_r = rock.rock_temperature(model, r, rock_temp)
@@ -298,7 +309,7 @@ def temperatures_with_rock(model: vsm.Model, flow: dict[str, float] | None = Non
             continue
         rows[uid] = (r, q, t_r, _density(model, r), base[uid])
     if not rows:
-        return temperatures(model, flow, extra_heat_kw, surface_temp, extra_latent_kw)
+        return temperatures(model, flow, extra_heat_kw, surface_temp, extra_latent_kw, surface_wb)
     t_air = {uid: (v[4]["t_in"] + v[4]["t_out"]) / 2.0 for uid, v in rows.items()}
     res = None
     for _ in range(iterations):
@@ -308,7 +319,7 @@ def temperatures_with_rock(model: vsm.Model, flow: dict[str, float] | None = Non
             change = rock.rock_heat_change_kw(
                 model, r, q, rho, t_air[uid], model.num(r, "Quantity"), rho, t_s, t_r)
             merged[uid] = merged.get(uid, 0.0) + change
-        res = temperatures(model, flow, merged, surface_temp, extra_latent_kw)
+        res = temperatures(model, flow, merged, surface_temp, extra_latent_kw, surface_wb)
         delta = 0.0
         for uid in rows:
             if uid not in res:
