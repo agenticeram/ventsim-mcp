@@ -840,3 +840,90 @@ def goal_seek_any(model, adjust: str, adjust_uid: str, quantity: str, target_uid
             "achieved": round(fx, 4), "iterations": it, "converged": abs(fx - value) <= tol,
             "note": "not saved to the model; heat and cooling are solved with the saved "
                     "airflow, fan speed and resistance re-solve the airflow (heat unchanged)"}
+
+
+def _reg_resistance(pct: float, frame_area: float, airway_area: float,
+                    curve: list[tuple[float, float]] | None, density: float) -> float:
+    """Added resistance (Ns2/m8) of a regulator at ``pct`` % open. With a curve of
+    (opening %, shock factor X) points: R = X rho / (2 A_frame^2), X interpolated linearly.
+    Without: a sliding door or drop-board orifice, opening = frame area x pct (McPherson,
+    as size_regulator)."""
+    if curve:
+        pts = sorted(curve)
+        if pct <= pts[0][0]:
+            x = pts[0][1]
+        elif pct >= pts[-1][0]:
+            x = pts[-1][1]
+        else:
+            x = next(x0 + (x1 - x0) * (pct - p0) / (p1 - p0)
+                     for (p0, x0), (p1, x1) in zip(pts, pts[1:]) if p0 <= pct <= p1)
+        return max(x, 0.0) * density / (2.0 * frame_area ** 2)
+    a_o = frame_area * pct / 100.0
+    if a_o >= airway_area:
+        return 0.0
+    return ((airway_area / a_o - 1.0) / (0.759 * airway_area)) ** 2 * density / 1.2
+
+
+def regulator_curve(model, uid: str, frame_area: float | None = None,
+                    curve: list[list[float]] | None = None, density: float = 1.2,
+                    target_airflow: float | None = None,
+                    openings: list[float] | None = None) -> dict:
+    """Airflow in airway ``uid`` against the opening of a regulator placed in it, and the
+    opening for ``target_airflow`` (Ventsim's regulator database: frame size, opening-shock
+    curve). frame_area defaults to the airway area."""
+    rows = {model.value(r, "Unique No"): r for r in model.rows()}
+    if uid not in rows:
+        raise ValueError(f"airway {uid} not in the model")
+    area = model.num(rows[uid], "Area")
+    frame = float(frame_area) if frame_area else area
+    if frame <= 0 or area <= 0:
+        raise ValueError("airway and regulator areas must be positive")
+    if frame > area:
+        raise ValueError("the regulator frame cannot be larger than the airway")
+    pts = [(float(p), float(x)) for p, x in curve] if curve else None
+    if pts and any(x < 0 for _p, x in pts):
+        raise ValueError("shock factors must not be negative")
+    base = solver.solve(model)
+    if uid not in base["uid"]:
+        raise ValueError(f"airway {uid} is not in the simulated stage")
+    k = base["uid"].index(uid)
+    R0 = base["branches"][k][2]
+
+    def q_at(pct: float) -> tuple[float, float]:
+        r_add = _reg_resistance(pct, frame, area, pts, density)
+        if R0 <= 0:
+            raise ValueError("airway has no resistance to scale")
+        s = solver.solve(model, resistance_scale={uid: (R0 + r_add) / R0})
+        return abs(float(s["Q"][k])), r_add
+
+    table = []
+    for pct in openings or [5, 10, 20, 30, 40, 50, 60, 70, 80, 90, 100]:
+        q, r_add = q_at(float(pct))
+        table.append({"open_pct": pct, "added_resistance_Ns2m8": float(f"{r_add:.5g}"),
+                      "airflow_m3s": round(q, 3), "pressure_drop_pa": round(r_add * q * q, 1)})
+    out = {"Unique No": uid, "airway_area_m2": area, "frame_area_m2": frame,
+           "type": "curve" if pts else "sliding door / orifice",
+           "airflow_without_m3s": round(abs(float(base["Q"][k])), 3), "curve": table}
+    if target_airflow is not None:
+        t = abs(float(target_airflow))
+        lo, hi = 0.5, 100.0
+        q_lo, q_hi = q_at(lo)[0], q_at(hi)[0]
+        if t > q_hi + 1e-3:
+            out["opening"] = {"reachable": False,
+                              "reason": f"fully open gives {q_hi:.2f} m3/s; a larger frame or "
+                                        "less resistance elsewhere is needed"}
+        elif t < q_lo - 1e-3:
+            out["opening"] = {"reachable": False,
+                              "reason": f"even {lo} % open passes {q_lo:.2f} m3/s"}
+        else:
+            for _ in range(40):
+                mid = 0.5 * (lo + hi)
+                q, r_add = q_at(mid)
+                if abs(q - t) <= max(1e-3, 1e-4 * t):
+                    break
+                lo, hi = (mid, hi) if q < t else (lo, mid)
+            out["opening"] = {"reachable": True, "open_pct": round(mid, 2),
+                              "airflow_m3s": round(q, 3),
+                              "added_resistance_Ns2m8": float(f"{r_add:.5g}"),
+                              "pressure_drop_pa": round(r_add * q * q, 1)}
+    return out

@@ -333,6 +333,23 @@ def size_regulator(path: str, unique_no: str, target_airflow: float, limit: int 
 
 
 @mcp.tool()
+def regulator_curve(path: str, unique_no: str, frame_area_m2: float | None = None,
+                    shock_curve: list[list[float]] | None = None, density: float = 1.2,
+                    target_airflow: float | None = None,
+                    openings_pct: list[float] | None = None) -> dict:
+    """EXPERIMENTAL. A regulator in airway unique_no (Ventsim's regulator database): the
+    airflow through it at each opening (re-solved network) and, with target_airflow, the
+    opening that gives it. Default type: sliding door / drop board, open area = frame area
+    x opening % (frame_area_m2 defaults to the airway area; McPherson orifice, as
+    size_regulator). Louvres and dampers: give shock_curve = [[opening %, shock factor X],
+    ...] from the maker's data; R = X rho / (2 A_frame^2), X interpolated. The model is not
+    changed."""
+    from . import analysis
+    return analysis.regulator_curve(_load(path), str(unique_no), frame_area_m2, shock_curve,
+                                    density, target_airflow, openings_pct)
+
+
+@mcp.tool()
 def trace_airflow(path: str, unique_no: str, max_steps: int = 200) -> dict:
     """Follow the main airflow path through one airway: upstream to where the air enters
     the mine and downstream to where it leaves, taking at every junction the airway that

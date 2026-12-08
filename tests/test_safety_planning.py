@@ -493,3 +493,27 @@ def test_ventlog_read_sample():
     early = ventlog.read(VLG, date_to="2010-01-01")
     assert sum(len(s["readings"]) for s in early["stations"]) < \
         sum(len(s["readings"]) for s in d["stations"])
+
+
+def test_regulator_curve(mine_path):
+    from ventsim_mcp import analysis
+    # sliding door: fully open in a frame as big as the airway adds nothing
+    assert analysis._reg_resistance(100, 25, 25, None, 1.2) == 0.0
+    # it matches size_regulator's opening formula
+    r = analysis._reg_resistance(20, 25, 25, None, 1.2)
+    assert analysis._orifice_area(r, 25) == pytest.approx(5.0, rel=1e-6)
+    # a shock curve: X interpolated, R = X rho / (2 A^2)
+    assert analysis._reg_resistance(50, 4, 25, [(0, 100), (100, 0)], 1.2) == \
+        pytest.approx(50 * 1.2 / 32)
+    q3 = abs(_q(mine_path, "3"))
+    c = server.regulator_curve(mine_path, "3", target_airflow=0.5 * q3)
+    flows = [x["airflow_m3s"] for x in c["curve"]]
+    assert flows == sorted(flows) and flows[-1] == pytest.approx(q3, rel=1e-3)
+    o = c["opening"]
+    assert o["reachable"] and 0 < o["open_pct"] < 100
+    assert o["airflow_m3s"] == pytest.approx(0.5 * q3, abs=0.01)
+    # a small frame cannot pass the present airflow
+    small = server.regulator_curve(mine_path, "3", frame_area_m2=0.05, target_airflow=q3)
+    assert not small["opening"]["reachable"]
+    with pytest.raises(ValueError):
+        server.regulator_curve(mine_path, "3", frame_area_m2=100.0)
