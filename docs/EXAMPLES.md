@@ -29,6 +29,7 @@ experimental in the README return a `note` that says what they leave out.
 | `fix_model` | "Write a fixed copy of north.vsm with the safe fixes applied." |
 | `activity_track` | "Three 400 kW trucks make 4 trips an hour up the decline 9-11-12-13. How much hotter does it get, and is there enough air?" |
 | `compliance_check` | "Check minimum and maximum velocities and airflow per diesel kW." |
+| `place_refuges` | "Where do refuge bays have to go so nobody walks more than 750 m to one or to the surface?" |
 | `recirculation_check` | "Is any air recirculating through a fan in north.vsm?" |
 | `compare_survey` | "Compare the readings in `survey_march.csv` with the model and flag anything more than 10 % off." |
 
