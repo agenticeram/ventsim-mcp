@@ -82,6 +82,11 @@ cooling for airflow, temperature or gas targets), `ventlog_import` (VentLOG .vlg
 files, optional access-parser), `regulator_curve` (airflow against regulator opening).
 No Ventsim check yet.
 
+### 0.23: rock heat and solver speed
+
+`rock_heat` (sensible and latent rock heat, wet rock by the Lewis relation, rock age;
+not yet coupled into `simulate_heat`). Solver about 6x faster on large models (#31).
+
 ### Backlog
 
 | Issue | Task | Area |
