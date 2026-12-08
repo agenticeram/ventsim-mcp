@@ -569,6 +569,21 @@ def seasonal_climate(path: str, summer_db: float, summer_wb: float, winter_db: f
 
 
 @mcp.tool()
+def rock_heat(path: str, rock_temp: float | None = None, age_years: float | None = None,
+              wet_fraction: float | None = None, ages: list[float] | None = None,
+              top: int = 20) -> dict:
+    """EXPERIMENTAL. Heat from the rock walls of each airway at the saved airflow and air
+    state, split into sensible and latent (wet rock). The wall surface temperature balances
+    conduction from the rock (rock age: young rock gives more heat), convection to the air
+    and evaporation from the wet part (Lewis relation). Rock temperature from 'Rock VRT1/2'
+    or rock_temp; rock age from the model (at least 1 year) or age_years; wet part from the
+    model ('rock wet fraction' where 'Wetness' is set) or wet_fraction (0-1). With 'ages'
+    (years, e.g. [0.1, 1, 5, 20]) returns the mine's rock heat against rock age."""
+    from . import rock
+    return rock.rock_heat(_load(path), rock_temp, age_years, wet_fraction, ages, top)
+
+
+@mcp.tool()
 def heat_stress(path: str, resistance_scale: dict[str, float] | None = None,
                 fans_off: list[str] | None = None, fan_speed: dict[str, float] | None = None,
                 airflow: str = "saved", extra_heat_kw: dict[str, float] | None = None,

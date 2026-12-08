@@ -57,6 +57,7 @@ experimental in the README return a `note` that says what they leave out.
 |---|---|
 | `simulate_heat` | "Add a 400 kW diesel fleet in airway 610: how hot does the stope get?" |
 | `seasonal_climate` | "Summer 32/24, winter 2/0 at the surface: which months go over 28 C wet bulb, and where?" |
+| `rock_heat` | "How much heat does the rock give at 1, 5 and 20 years, and how much of it is moisture?" |
 | `heat_stress` | "Where is the Thermal Work Limit below 140 W/m2, and the WBGT above 28 C?" |
 | `cooling_required` | "How much cooling in airway 600 keeps the wet bulb leaving 610 and 611 below 27 C?" |
 | `heat_sensitivity` | "How much does the wet bulb in the 20 hottest airways vary with +/- 20 % heat?" |
