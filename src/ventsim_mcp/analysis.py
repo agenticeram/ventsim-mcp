@@ -761,3 +761,82 @@ def seasonal_climate(model, summer_db: float, summer_wb: float, winter_db: float
     if wb_limit is not None:
         out["months_over_wb_limit"] = [r["month"] for r in table if r["airways_over_wb_limit"]]
     return out
+
+
+GOAL_QUANTITIES = ("airflow", "velocity", "wet_bulb", "dry_bulb", "gas_ppm")
+GOAL_SETTINGS = ("fan_speed", "resistance", "heat_kw", "cooling_kw")
+
+
+def goal_seek_any(model, adjust: str, adjust_uid: str, quantity: str, target_uid: str,
+                  value: float, lo: float, hi: float, gas_sources_m3s=None,
+                  tol: float | None = None, max_iter: int = 40) -> dict:
+    """Goal seek with more settings and targets (Ventsim's Goal Seek): set ``adjust``
+    (fan_speed %, resistance factor, heat_kw or cooling_kw added) on ``adjust_uid`` so that
+    ``quantity`` (airflow, velocity, wet_bulb, dry_bulb, gas_ppm) leaving ``target_uid``
+    reaches ``value``. Bisection between lo and hi (log scale for resistance); the target
+    is assumed monotonic in the setting over the bracket."""
+    if adjust not in GOAL_SETTINGS:
+        raise ValueError(f"adjust must be one of {GOAL_SETTINGS}")
+    if quantity not in GOAL_QUANTITIES:
+        raise ValueError(f"quantity must be one of {GOAL_QUANTITIES}")
+    if quantity == "gas_ppm" and not gas_sources_m3s:
+        raise ValueError("gas_ppm needs gas_sources_m3s")
+    rows = {model.value(r, "Unique No"): r for r in model.rows()}
+    for u in (adjust_uid, target_uid):
+        if u not in rows:
+            raise ValueError(f"airway {u} not in the model")
+    if lo >= hi:
+        raise ValueError("lo must be below hi")
+    if adjust == "resistance" and lo <= 0:
+        raise ValueError("resistance factors must be positive")
+    area = model.num(rows[target_uid], "Area")
+    flow_saved = None
+    if adjust in ("heat_kw", "cooling_kw"):
+        flow_saved = {u: model.num(r, "Quantity") for u, r in rows.items()}
+
+    def evaluate(x: float) -> float:
+        if adjust == "fan_speed":
+            s = solver.solve(model, fan_speed={adjust_uid: x})
+            flow = dict(zip(s["uid"], map(float, s["Q"])))
+        elif adjust == "resistance":
+            s = solver.solve(model, resistance_scale={adjust_uid: x})
+            flow = dict(zip(s["uid"], map(float, s["Q"])))
+        else:
+            flow = flow_saved
+        if quantity == "airflow":
+            return abs(flow[target_uid])
+        if quantity == "velocity":
+            return abs(flow[target_uid]) / area if area > 0 else 0.0
+        if quantity in ("wet_bulb", "dry_bulb"):
+            extra = {adjust_uid: x if adjust == "heat_kw" else -x} \
+                if adjust in ("heat_kw", "cooling_kw") else None
+            t = thermo.temperatures(model, None if flow is flow_saved else flow, extra)
+            return t[target_uid]["wb_out" if quantity == "wet_bulb" else "t_out"]
+        c = thermo.concentrations(model, gas_sources_m3s, None if flow is flow_saved else flow)
+        return c[target_uid]["c_out"] * 1e6
+
+    tol = tol if tol is not None else {"airflow": 0.01, "velocity": 0.005, "wet_bulb": 0.01,
+                                       "dry_bulb": 0.01, "gas_ppm": 0.5}[quantity]
+    log = adjust == "resistance"
+    a, b = (math.log(lo), math.log(hi)) if log else (lo, hi)
+    fa, fb = evaluate(lo), evaluate(hi)
+    if not min(fa, fb) - tol <= value <= max(fa, fb) + tol:
+        raise ValueError(f"target {value} is outside {min(fa, fb):.3f}-{max(fa, fb):.3f} "
+                         f"over {adjust} {lo}-{hi}")
+    rising = fb > fa
+    x, fx, it = lo, fa, 0
+    for it in range(1, max_iter + 1):
+        m_ = 0.5 * (a + b)
+        x = math.exp(m_) if log else m_
+        fx = evaluate(x)
+        if abs(fx - value) <= tol:
+            break
+        if (fx < value) == rising:
+            a = m_
+        else:
+            b = m_
+    return {"adjust": adjust, "adjust_airway": adjust_uid, "quantity": quantity,
+            "target_airway": target_uid, "target": value, "setting": round(x, 4),
+            "achieved": round(fx, 4), "iterations": it, "converged": abs(fx - value) <= tol,
+            "note": "not saved to the model; heat and cooling are solved with the saved "
+                    "airflow, fan speed and resistance re-solve the airflow (heat unchanged)"}

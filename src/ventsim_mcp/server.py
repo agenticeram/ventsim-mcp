@@ -1475,6 +1475,25 @@ def goal_seek(path: str, fan_unique_no: str, target_unique_no: str, target_m3s: 
 
 
 @mcp.tool()
+def goal_seek_target(path: str, adjust: str, adjust_unique_no: str, quantity: str,
+                     target_unique_no: str, value: float, low: float, high: float,
+                     gas_sources_m3s: dict[str, float] | None = None) -> dict:
+    """EXPERIMENTAL. Goal seek with more settings and targets (Ventsim's Goal Seek). Set
+    'adjust' on airway adjust_unique_no: "fan_speed" (% of curve speed), "resistance"
+    (factor on its resistance: regulator, door), "heat_kw" or "cooling_kw" (added in the
+    airway), between low and high, so that 'quantity' leaving target_unique_no reaches
+    'value': "airflow" (m3/s), "velocity" (m/s), "wet_bulb" or "dry_bulb" (deg C),
+    "gas_ppm" (with gas_sources_m3s = {Unique No: m3/s of gas}, as contaminant_spread).
+    Bisection; the target must be monotonic in the setting over low-high. Heat and cooling
+    use the saved airflow; fan speed and resistance re-solve it. Not saved to the model."""
+    from . import analysis
+    return analysis.goal_seek_any(_load(path), adjust, str(adjust_unique_no), quantity,
+                                  str(target_unique_no), float(value), float(low), float(high),
+                                  {str(k): float(v) for k, v in (gas_sources_m3s or {}).items()}
+                                  or None)
+
+
+@mcp.tool()
 def radon_steady(path: str, surface_bq_s_m2: dict[str, float] | None = None,
                  point_bq_s: dict[str, float] | None = None, hours_per_year: float = 2000.0,
                  msv_per_mj_h_m3: float = 3.0) -> dict:

@@ -434,3 +434,28 @@ def test_activity_track(mine_path):
     assert r["total_heat_kw"] == pytest.approx(2 * 300 * 0.6 / 0.34, rel=1e-3)
     with pytest.raises(ValueError):
         server.activity_track(mine_path, ["3", "99"], [{"power_kw": 1}])
+
+
+def test_goal_seek_target(mine_path):
+    m = vsm.parse(mine_path)
+    q4 = abs(_q(mine_path, "4"))
+    # throttle drive 3 until drive 4 carries 10 % more
+    r = server.goal_seek_target(mine_path, "resistance", "3", "airflow", "4", 1.1 * q4,
+                                1.0, 100.0)
+    assert r["converged"] and r["setting"] > 1
+    s = solver.solve(m, resistance_scale={"3": r["setting"]})
+    assert abs(dict(zip(s["uid"], s["Q"]))["4"]) == pytest.approx(1.1 * q4, abs=0.02)
+    # cooling in drive 5 for a dry bulb 3 C below what leaves it now
+    t0 = next(iter([server.simulate_heat(mine_path, limit=100)]))
+    d5 = next(i for i in t0["hottest"] + t0["largest_change"] if i["Unique No"] == "5")
+    c = server.goal_seek_target(mine_path, "cooling_kw", "5", "dry_bulb", "5",
+                                d5["temp_out_C"] - 3.0, 0.0, 500.0)
+    assert c["converged"] and c["setting"] > 0
+    # fan speed that holds the gas leaving drive 5 at 600 ppm for 0.05 m3/s released
+    g = server.goal_seek_target(mine_path, "fan_speed", "1", "gas_ppm", "5", 600.0,
+                                30.0, 200.0, {"5": 0.05})
+    assert g["converged"] and abs(g["achieved"] - 600) <= 0.5
+    with pytest.raises(ValueError):
+        server.goal_seek_target(mine_path, "colour", "1", "airflow", "5", 1, 0, 1)
+    with pytest.raises(ValueError):
+        server.goal_seek_target(mine_path, "fan_speed", "1", "gas_ppm", "5", 1, 50, 100)
