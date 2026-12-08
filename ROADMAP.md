@@ -67,6 +67,12 @@ airflows at once, fixed quantity method). No Ventsim check yet.
 longer zero on balanced networks; regulator pressure on the path is reported apart
 (`include_regulators=True` keeps the old sums).
 
+### 0.21: pressure survey
+
+`pressure_survey`: resistance and friction factor of each airway from measured pressure
+drops (saved or measured airflow), compared with the model and optionally written to a copy
+as custom resistances. No Ventsim check yet.
+
 ### Backlog
 
 | Issue | Task | Area |
