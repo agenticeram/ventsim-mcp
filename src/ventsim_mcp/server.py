@@ -1201,6 +1201,29 @@ def fire_scenario(path: str, fire_unique_no: str, heat_kw: float, co_m3s: float 
 
 
 @mcp.tool()
+def fire_growth(path: str, fire_unique_no: str, peak_kw: float, growth: str = "medium",
+                duration_s: float = 1800.0, step_s: float = 120.0, o2_min_pct: float = 12.0,
+                throttle: bool = True) -> dict:
+    """EXPERIMENTAL, not VentFIRE. A fire in one airway that grows in time: heat release
+    alpha t^2 up to peak_kw ('growth' = slow, medium, fast, ultrafast, or alpha in kW/s2 as
+    a number), capped by the oxygen in the fire airway's air (13.1 MJ per kg O2, burning
+    down to o2_min_pct), with the airflow re-solved at each step (every step_s seconds)
+    with the fire's buoyancy and, with throttle, hot airways' resistance raised by
+    T_hot/T_cold. Returns the timeline (heat, oxygen limit, airflow and temperature at the
+    fire, hottest airway, reversals so far), when the first airway reverses and which.
+    Steps are steady states; for smoke travel use fire_scenario or contaminant_transient."""
+    from . import fire
+    try:
+        alpha = fire.GROWTH[growth] if not str(growth).replace(".", "", 1).isdigit()             else float(growth)
+    except KeyError as e:
+        raise ValueError(f"growth must be one of {list(fire.GROWTH)} or a number") from e
+    if duration_s / step_s > 60:
+        raise ValueError("at most 60 steps: raise step_s or shorten duration_s")
+    return fire.growth(_load(path), str(fire_unique_no), float(peak_kw), alpha,
+                       float(duration_s), float(step_s), float(o2_min_pct), bool(throttle))
+
+
+@mcp.tool()
 def diesel_exhaust(path: str, emission_g_per_kwh: float, load_factor: float = 1.0,
                    air_per_kw_m3s: float = 0.06, limit: int = 30) -> dict:
     """EXPERIMENTAL, not compared with Ventsim. Diesel particulate (DPM) concentration from
