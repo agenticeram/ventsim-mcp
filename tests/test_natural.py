@@ -79,3 +79,15 @@ def test_fire_growth(shaft_path):
         server.fire_growth(shaft_path, "2", 1000.0, growth="huge")
     with pytest.raises(ValueError):
         server.fire_growth(shaft_path, "2", 1000.0, duration_s=6000, step_s=10)
+
+
+def test_still_air_gets_scaled_nvp_change():
+    rho0 = {"a": 1.2, "b": 1.2, "c": 1.2}
+    rho = {"a": 1.1, "b": 1.1, "c": 1.1}
+    dz = {"a": 100.0, "b": 100.0, "c": 0.0}
+    d = natural._nvp_change(rho, rho0, dz, {"a": 5.0, "b": 0.1, "c": 5.0}, 0.5)
+    full = natural.G * 100.0 * (1.1 - 1.2)
+    assert d["a"] == pytest.approx(full)
+    assert d["b"] == pytest.approx(full * 0.2)  # 0.1 of 0.5 m3/s: a fifth of it
+    assert "c" not in d  # level airway: no NVP
+    assert natural._nvp_change(rho, rho0, dz, {"b": 0.1}, 0.0)["b"] == pytest.approx(full)
