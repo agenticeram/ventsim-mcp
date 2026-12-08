@@ -37,6 +37,7 @@ Ventsim.
 | `simulate_heat` | Experimental: dry- and wet-bulb temperature and humidity after airflow changes or with extra heat and moisture sources (diesel, fire, coolers); `rock_temp` adds the change of rock-to-air heat with airflow and air temperature |
 | `hvac_layout` | Read-only: rooms (plan polygon, duct ends inside), doors (size, the two rooms joined or outside) of a building HVAC model; airflow through rooms is not solved |
 | `seasonal_climate` | Experimental: underground wet and dry bulb month by month from summer and winter surface climate, with the rock heat responding (annual flywheel, steady form) |
+| `rock_heat` | Experimental: heat from the rock walls, sensible and latent (wet rock), with rock age; the mine's rock heat against rock age |
 | `heat_stress` | Experimental: approximate Thermal Work Limit (W/m2, Brake & Bates zones) and WBGT in every airway, from simulate_heat |
 | `cooling_required` | Experimental: cooling (kW, TR) in one airway that brings target airways to a wet-bulb limit (sensible only) |
 | `contaminant_spread` | Experimental: steady-state gas / smoke concentration downstream of release points |

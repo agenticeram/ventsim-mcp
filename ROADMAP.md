@@ -89,7 +89,7 @@ No Ventsim check yet.
 | #30 | Couple natural ventilation with the heat solution (done in 0.16.0, `heat_airflow_coupled`) | solver |
 | #31 | Speed up the solver on large models | solver |
 | #35 | Transient fire: heat release, throttling, flow reversal (after #34) (steady simplification `fire_scenario` in 0.16; growth and throttling open) | heat & gas |
-| #36 | Rock heat: wet rock and rock age | heat & gas |
+| #36 | Rock heat: wet rock and rock age (`rock_heat` in 0.23: wet wall by the Lewis relation, rock age in the conduction film; not yet coupled into `simulate_heat`) | heat & gas |
 | #37 | `shortest_path`: horizontal, duct-free, follow-airflow modes (done in 0.16.0) | tools |
 | #38 | `goal_seek`: resistance / regulator, velocity / pressure (done: resistance mode with airflow, velocity and pressure targets) | tools |
 | #39 | `sensitivity`: heat mode (done in 0.16.0) | tools |
