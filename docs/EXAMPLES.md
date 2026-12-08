@@ -38,6 +38,7 @@ experimental in the README return a `note` that says what they leave out.
 |---|---|
 | `what_if` | "If airway 230 is closed and fan 12 runs at 85 %, how does the airflow change?" |
 | `simulate_airflow` | "Simulate north.vsm from its inputs (no saved results) and compare." |
+| `regulator_curve` | "A 3 x 4 m sliding door in 9: how far open for 90 m3/s, and what does each 10 % step give?" |
 | `trace_airflow` | "Where does the air entering at airway 1 go?" |
 | `size_regulator` | "Size a regulator in airway 305 so it carries 25 m3/s." |
 | `goal_seek` | "What speed must fan 12 run at to give 40 m3/s in airway 518?" |

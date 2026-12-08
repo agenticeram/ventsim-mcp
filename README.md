@@ -31,6 +31,7 @@ Ventsim.
 | `check_flow_balance` | Airflow mass balance at every junction (finds un-simulated or broken networks) |
 | `what_if` | Experimental: re-solve the network after scaling airway resistance, switching fans off or changing fan speed, report airflow changes |
 | `size_regulator` | Experimental: resistance, pressure drop and approximate opening area of a regulator that brings one airway to a target airflow |
+| `regulator_curve` | Experimental: airflow against the opening of a regulator (sliding door by frame size, or a louvre/damper shock curve) and the opening for a target airflow |
 | `trace_airflow` | Main airflow path through an airway from intake to exhaust, with length and frictional pressure along it |
 | `simulate_airflow` | Experimental: solve the airflow from the model inputs alone (no saved results needed), with optional changes |
 | `simulate_heat` | Experimental: dry- and wet-bulb temperature and humidity after airflow changes or with extra heat and moisture sources (diesel, fire, coolers); `rock_temp` adds the change of rock-to-air heat with airflow and air temperature |
