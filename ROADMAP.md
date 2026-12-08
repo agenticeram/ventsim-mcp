@@ -63,6 +63,10 @@ pressure profile and the regulator slack of every other airway (no Ventsim check
 radon ages no longer fed by near-stagnant airways), `regulator_balance` (several target
 airflows at once, fixed quantity method). No Ventsim check yet.
 
+0.20.1: `critical_path` leaves regulators and doors out of the route drops, so slack is no
+longer zero on balanced networks; regulator pressure on the path is reported apart
+(`include_regulators=True` keeps the old sums).
+
 ### Backlog
 
 | Issue | Task | Area |
