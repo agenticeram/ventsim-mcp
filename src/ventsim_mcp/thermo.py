@@ -32,6 +32,13 @@ def _mix(N: int, links: list[tuple[int, int, float, float]], fixed: dict[int, fl
          default: float) -> np.ndarray:
     """Node values for links (u -> v, weight w, increment b): at every node with inflow,
     value = sum(w * (x_u + b)) / sum(w). Nodes without inflow take ``fixed`` or ``default``."""
+    A, rhs = _mix_system(N, links, fixed, default)
+    return spsolve(A, rhs)
+
+
+def _mix_system(N: int, links: list[tuple[int, int, float, float]], fixed: dict[int, float],
+                default: float):
+    """The sparse system A x = rhs behind ``_mix``."""
     W = np.zeros(N)
     for u, v, w, b in links:
         W[v] += w
@@ -47,8 +54,7 @@ def _mix(N: int, links: list[tuple[int, int, float, float]], fixed: dict[int, fl
         if W[v] > 0 and v not in fixed:
             rows.append(v); cols.append(u); vals.append(-w)
             rhs[v] += w * b
-    A = sparse.coo_matrix((vals, (rows, cols)), shape=(N, N)).tocsc()
-    return spsolve(A, rhs)
+    return sparse.coo_matrix((vals, (rows, cols)), shape=(N, N)).tocsc(), rhs
 
 
 def _network(model: vsm.Model, flow: dict[str, float] | None):

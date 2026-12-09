@@ -41,6 +41,7 @@ Ventsim.
 | `heat_stress` | Experimental: approximate Thermal Work Limit (W/m2, Brake & Bates zones) and WBGT in every airway, from simulate_heat |
 | `cooling_required` | Experimental: cooling (kW, TR) in one airway that brings target airways to a wet-bulb limit (sensible only) |
 | `contaminant_spread` | Experimental: steady-state gas / smoke concentration downstream of release points |
+| `contaminant_source` | Experimental: which airways can explain measured gas readings (upstream source finding) |
 | `escape_routes` | Walking distance from every airway to the surface and to the nearest refuge (Ventsim's own rule), optionally with airways blocked |
 | `place_refuges` | Experimental: fewest new refuge stations (greedy cover) so every airway, or the working places, is within a walking distance of a refuge or the surface |
 | `recirculation_check` | Closed loops in the airflow (fan recirculation and other circulating air) |

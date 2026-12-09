@@ -65,6 +65,7 @@ experimental in the README return a `note` that says what they leave out.
 | `heat_airflow_coupled` | "With a 3 MW heater in the intake shaft, how does natural ventilation change the airflow?" |
 | `fire_scenario` | "A 5 MW fire in airway 455 producing 0.3 m3/s of CO: which airways reverse and when is 25 ppm CO reached at the refuge?" |
 | `contaminant_spread` | "0.02 m3/s of methane in airway 77: steady concentration downstream." |
+| `contaminant_source` | "CO reads 12 ppm in 2105 and 4 ppm in 2230, 0 in 1880: where is it coming from?" |
 | `contaminant_arrival` | "How long does smoke from airway 455 take to reach every airway?" |
 | `contaminant_transient` | "Release 0.05 m3/s CO in 455 for 10 minutes: peak and clearing time at 610." |
 | `blast_clearance` | "After blasting 400 kg at faces 610 and 611 (0.04 m3 CO/kg), when can we re-enter?" |

@@ -664,6 +664,27 @@ def contaminant_spread(path: str, sources: dict[str, float] | None = None,
 
 
 @mcp.tool()
+def contaminant_source(path: str, measurements: dict[str, float], detection_ppm: float = 0.0,
+                       resistance_scale: dict[str, float] | None = None,
+                       fans_off: list[str] | None = None,
+                       fan_speed: dict[str, float] | None = None,
+                       airflow: str = "saved", limit: int = 20) -> dict:
+    """EXPERIMENTAL. Where does a gas come from? 'measurements' = {Unique No: ppm read in
+    that airway} (0 or <= detection_ppm = read clean). Lists the airways that can explain
+    the readings under contaminant_spread's steady mixing: upstream of every positive
+    reading, not reaching a clean one. For each: the share of the measured air that passed
+    through it, the gas release (m3/s, L/min) it would need, the release each reading
+    implies (misfit_ratio 1 = one release explains all readings) and the readings it would
+    give. Best candidates first. Airflow changes as in simulate_heat."""
+    from . import sources
+    m = _load(path)
+    flow = _flows(m, resistance_scale, fans_off, fan_speed, airflow)
+    res = sources.find(m, measurements, detection_ppm, flow, limit)
+    res["airflow"] = _flow_label(flow, airflow)
+    return res
+
+
+@mcp.tool()
 def dust_spread(path: str, sources_mg_s: dict[str, float],
                 sizes_um: dict[str, float] | None = None, particle_density: float = 2000.0,
                 respirable_um: float = 4.0, limit_mg_m3: float | None = None,
