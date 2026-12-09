@@ -106,6 +106,11 @@ places, is within a walking distance of a refuge or the surface.
 Ventsim's default emission factors, mixed along the airflow and checked against exposure
 limits (#94).
 
+### 0.27: contaminant source finding
+
+`contaminant_source`: from gas readings (and clean readings) the airways that can explain
+them, the release each needs and how well one release fits all readings (#95).
+
 ### Backlog
 
 | Issue | Task | Area |
