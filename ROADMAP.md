@@ -100,6 +100,12 @@ oscillation); Fire and Fire2 examples from about 110 unsettled airways to none.
 `place_refuges`: fewest new refuge stations (greedy cover) so every airway, or the working
 places, is within a walking distance of a refuge or the surface.
 
+### 0.26: diesel gases
+
+`diesel_gases`: CO, CO2, NO, NO2 (ppm) and O2 use (%) from the diesel engines with
+Ventsim's default emission factors, mixed along the airflow and checked against exposure
+limits (#94).
+
 ### Backlog
 
 | Issue | Task | Area |
