@@ -51,6 +51,7 @@ Ventsim.
 | `blast_clearance` | Experimental: re-entry time after blasting (fume volume at the faces carried out until all airways are below a limit) |
 | `fire_growth` | Experimental: a fire growing as alpha t^2, capped by oxygen, with buoyancy and hot-air throttling re-solved at each step; timeline and reversals (not VentFIRE) |
 | `diesel_exhaust` | Experimental: diesel particulate (DPM) concentration and air per kW of diesel |
+| `diesel_gases` | Experimental: CO, CO2, NO, NO2 (ppm) and O2 (%) from diesel engines against exposure limits |
 | `activity_track` | Experimental: vehicles running along a route (activity tracks, distributed form): heat, moisture and DPM spread by time spent in each airway, wet bulb rise and diesel airflow along the route |
 | `compliance_check` | Airways outside velocity, diesel air, wet-bulb and escape-distance limits (your limits) |
 | `fan_select` | Fans from the model's fan library that meet a duty, with speed, efficiency, power and stall margin |
@@ -245,6 +246,9 @@ run; HVACDemoB is an HVAC model.
 `diesel_exhaust` mixes diesel particulate from the engines in the model (kW x an emission
 factor you give, g/kWh) along the airflow. Ventsim's own saved DPM values do not follow a steady mixing
 model (they look time-dependent), so this tool is not checked against Ventsim.
+`diesel_gases` does the same for CO, CO2, NO, NO2 and the oxygen the engines use, with
+Ventsim's default emission factors (CO 3.5, CO2 700, NOx 9.2, O2 780 g/kWh, 5 % of NOx as
+NO2) unless you give others per model or per engine, and flags airways over exposure limits.
 
 ## Escape routes and recirculation
 

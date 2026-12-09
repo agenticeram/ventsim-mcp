@@ -32,7 +32,7 @@ repository). New results: use the "Validation result" issue form.
 | `simulate_heat` | unchanged heat examples | reading | mean 0.03 - 0.36 K dry bulb; Fire airways 1.1 K |
 | `simulate_heat(rock_temp=...)` | none yet | - | issue #25 |
 | `contaminant_arrival` | Tutorial1 saved Spread Time | reading | 131 / 131 airways within 0.1 % |
-| `contaminant_spread`, `radon_steady`, `diesel_exhaust` | mixing at junctions | hand | exact |
+| `contaminant_spread`, `radon_steady`, `diesel_exhaust`, `diesel_gases` | mixing at junctions | hand | exact |
 | `contaminant_transient` | Tutorial1, release in airway 1, plug flow | against `contaminant_arrival` | half-concentration front of 130 airways at the arrival time plus half the source airway's travel time (release spread along it), within 5 s at the 95th percentile |
 | `contaminant_transient` | steady limit G/Q, junction mixing | hand | within 0.1 % |
 | `heat_airflow_coupled` | unchanged models (Fire, InclinedHeatMine, Natural Ventilation Effects) | reading | reproduces the frozen-NVP airflow (<= 0.0001 m3/s) |
