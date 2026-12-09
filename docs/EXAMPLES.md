@@ -70,6 +70,7 @@ experimental in the README return a `note` that says what they leave out.
 | `blast_clearance` | "After blasting 400 kg at faces 610 and 611 (0.04 m3 CO/kg), when can we re-enter?" |
 | `fire_growth` | "A fast-growing 20 MW truck fire in 765: when does the air reverse anywhere, and is it oxygen-limited?" |
 | `diesel_exhaust` | "DPM concentration from the model's diesel engines at 0.1 g/kWh." |
+| `diesel_gases` | "CO and NO2 from the loaders at 60 % load: where are we over the limits?" |
 | `goal_seek_target` | "How much cooling in the decline (9) brings the wet bulb leaving 13 down to 28 C?" |
 | `radon_steady` | "Radon from 0.5 Bq/s/m2 exhalation in the ore drives 300-320." |
 | `methane_check` | "Longwall face 77 emits 0.4 m3/s of methane and the return 80 another 0.1: where are we over 1 %, and is there a layering risk?" |

@@ -1267,6 +1267,28 @@ def diesel_exhaust(path: str, emission_g_per_kwh: float, load_factor: float = 1.
 
 
 @mcp.tool()
+def diesel_gases(path: str, load_factor: float = 1.0, factors: dict | None = None,
+                 engine_factors: dict | None = None, limits: dict | None = None,
+                 resistance_scale: dict[str, float] | None = None,
+                 fans_off: list[str] | None = None, fan_speed: dict[str, float] | None = None,
+                 airflow: str = "saved", top: int = 30) -> dict:
+    """EXPERIMENTAL, not compared with Ventsim. Diesel exhaust gases from the engines in the
+    model ('dieselkw' x load_factor): CO, CO2, NO, NO2 in ppm and O2 in % after the
+    engines burn it, mixed along the airflow, against exposure limits. Emission factors
+    default to Ventsim's (g/kWh: co 3.5, co2 700, nox 9.2 as NO2 mass, o2 780 used;
+    no2_fraction 0.05 of NOx). 'factors' changes them for every engine, 'engine_factors'
+    for one ({"5": {"nox": 4.0, "load_factor": 0.6}}). 'limits' (ppm; o2_min_pct in %)
+    default to common 8-hour values: co 25, co2 5000, no 25, no2 3, o2_min_pct 19.5.
+    Airflow changes as in simulate_heat. DPM: diesel_exhaust."""
+    from . import emissions
+    m = _load(path)
+    flow = _flows(m, resistance_scale, fans_off, fan_speed, airflow)
+    res = emissions.assess(m, load_factor, factors, engine_factors, limits, flow, top)
+    res["airflow"] = _flow_label(flow, airflow)
+    return res
+
+
+@mcp.tool()
 def activity_track(path: str, route: list[str], vehicles: list[dict],
                    diesel_efficiency: float = 0.34, latent_fraction: float = 0.25,
                    air_per_kw_m3s: float = 0.06,
