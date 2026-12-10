@@ -111,7 +111,7 @@ limits (#94).
 `contaminant_source`: from gas readings (and clean readings) the airways that can explain
 them, the release each needs and how well one release fits all readings (#95).
 
-### Next: refuge capacity
+### 0.28: refuge capacity
 
 `refuge_capacity`: crew numbers against refuge seats and supply duration, overflow to the
 next nearest place with room (part of #103; exposure along the route still open).
