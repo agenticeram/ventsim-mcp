@@ -116,7 +116,7 @@ them, the release each needs and how well one release fits all readings (#95).
 `refuge_capacity`: crew numbers against refuge seats and supply duration, overflow to the
 next nearest place with room (part of #103; exposure along the route still open).
 
-### Next: exposure on the escape route
+### 0.29: exposure on the escape route
 
 `escape_exposure`: gas breathed on the shortest escape route while it spreads: peak,
 15-minute average against STEL, ppm.min dose, CO FED, self-rescuer duration (rest of #103).
