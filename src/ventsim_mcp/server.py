@@ -1842,6 +1842,38 @@ def escape_under_smoke(path: str, source_unique_no: str, gas_m3s: float,
 
 
 @mcp.tool()
+def escape_exposure(path: str, source_unique_no: str, gas_m3s: float, heat_kw: float = 0.0,
+                    delay_s: float = 120.0, walk_speed_ms: float = 1.0, duration_s: float = 3600.0,
+                    dispersion: float = 0.3, people: list[str] | None = None,
+                    stel_ppm: float = 100.0, fed_limit: float = 0.3,
+                    self_rescuer_min: float = 0.0, don_ppm: float = 50.0,
+                    resistance_scale: dict[str, float] | None = None,
+                    fans_off: list[str] | None = None, fan_speed: dict[str, float] | None = None,
+                    limit: int = 30) -> dict:
+    """EXPERIMENTAL. How much gas people breathe on their usual escape route. gas_m3s of
+    pure gas (a fire's CO) is released in source_unique_no from t = 0 and carried in time
+    over the airflow (heat_kw > 0: airflow re-solved with the fire's buoyancy first). Everyone
+    (people: those airways; default all) leaves after delay_s and walks the shortest route
+    to the surface or a refuge at walk_speed_ms, through the gas if it is there. Per airway:
+    peak ppm met, highest 15-minute average (against stel_ppm), dose in ppm.min and the CO
+    fractional effective dose FED (Purser / ISO 13571, 1 = incapacitation; flagged at
+    fed_limit, 0.3 protects most people). self_rescuer_min > 0: a self-rescuer goes on when
+    the air first exceeds don_ppm and protects for that many minutes. Worst first. Use
+    escape_under_smoke for routes that avoid the gas. Airflow changes as in what_if."""
+    from . import safety
+    m = _load(path)
+    flow = _flows(m, resistance_scale, fans_off, fan_speed, "saved")
+    if heat_kw > 0 and flow is not None:
+        raise ValueError("give either heat_kw or airflow changes, not both")
+    return safety.escape_exposure(m, str(source_unique_no), float(gas_m3s), float(heat_kw),
+                                  float(delay_s), float(walk_speed_ms), float(duration_s),
+                                  float(dispersion), flow,
+                                  [str(u) for u in people] if people else None, float(stel_ppm),
+                                  float(fed_limit), float(self_rescuer_min), float(don_ppm),
+                                  limit=int(limit))
+
+
+@mcp.tool()
 def fan_failure_matrix(path: str, required: dict[str, float] | None = None,
                        fans: list[str] | None = None, drop_pct: float = 25.0,
                        min_flow: float = 0.5, pairs: bool = False, airflow: str = "saved",

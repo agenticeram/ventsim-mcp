@@ -272,6 +272,143 @@ def escape_under_smoke(model: vsm.Model, source: str, gas_m3s: float, threshold_
     return out
 
 
+def _fed_co(ppm: float, dt_min: float) -> float:
+    """Purser / ISO 13571 fractional effective dose of CO for light work: 35 000 ppm.min
+    incapacitates (exponent 1.036)."""
+    return (ppm ** 1.036) / 35000.0 * dt_min if ppm > 0 else 0.0
+
+
+def escape_exposure(model: vsm.Model, source: str, gas_m3s: float, heat_kw: float = 0.0,
+                    delay_s: float = 120.0, walk_speed: float = 1.0, duration_s: float = 3600.0,
+                    dispersion: float = 0.3, flow: dict[str, float] | None = None,
+                    people: list[str] | None = None, stel_ppm: float = 100.0,
+                    fed_limit: float = 0.3, self_rescuer_min: float = 0.0,
+                    don_ppm: float = 50.0, record_s: float = 10.0, limit: int = 30) -> dict:
+    """Gas taken in by people who walk their usual (shortest, clear-air) escape route while
+    gas from ``source`` spreads: peak and 15-minute average ppm met on the way, ppm.min dose
+    and the CO fractional effective dose (FED, Purser / ISO 13571). A self-rescuer, if
+    given, is put on when the air first goes above ``don_ppm`` and protects for
+    ``self_rescuer_min`` minutes. The concentration in an airway is taken as its outlet
+    concentration at that time (cells are mixed along the airway)."""
+    if gas_m3s <= 0 or walk_speed <= 0 or record_s <= 0:
+        raise ValueError("gas_m3s, walk_speed and record_s must be positive")
+    fire = None
+    if heat_kw > 0:
+        fire = natural.heat_coupled(model, {source: float(heat_kw)})
+        flow = fire["flow"]
+    _ld, _nxt, info = latest_departure(model, {}, walk_speed)
+    if source not in info:
+        raise ValueError(f"source {source} not in the simulated stage")
+    seeds = _safe_seeds(model, info)
+    cdist, cnxt = shortest_to_safety(info, seeds)
+    starts = [str(u) for u in people] if people else [u for u, x in info.items() if x["walk"]]
+    for u in starts:
+        if u not in info:
+            raise ValueError(f"airway {u} not in the simulated stage")
+    plans = {}
+    for u in starts:
+        x = info[u]
+        if x["refuge"] or not x["walk"]:
+            continue
+        end = min((x["a"], x["b"]), key=lambda n: cdist.get(n, INF))
+        if cdist.get(end, INF) == INF:
+            plans[u] = None
+            continue
+        route = _route(cnxt, end)
+        legs = [(u, x["L"] / 2)]
+        for w in route:
+            if w == "surface":
+                break
+            legs.append((w, info[w]["L"] / 2 if info[w]["refuge"] else info[w]["L"]))
+        plans[u] = (route, legs, x["L"] / 2 + cdist[end])
+    watch = sorted({w for p in plans.values() if p for w, _L in p[1]})
+    tr = transient.simulate(model, flow, [{"airway": source, "rate_m3s": gas_m3s}],
+                            duration_s=duration_s, dispersion=dispersion, monitor=watch,
+                            record_every_s=record_s) if watch else None
+    ht = [0.0] + (tr["history_time_s"] if tr else [])
+    hist = {w: [0.0] + v for w, v in (tr["history_ppm"] if tr else {}).items()}
+
+    def conc(w, t):
+        h = hist.get(w)
+        if not h or info[w]["refuge"]:
+            return 0.0  # refuge air taken as clean (sealed)
+        if t >= ht[-1]:
+            return h[-1]
+        i = min(int(t // record_s), len(ht) - 2)
+        while i > 0 and ht[i] > t:
+            i -= 1
+        while i < len(ht) - 2 and ht[i + 1] < t:
+            i += 1
+        f = (t - ht[i]) / max(ht[i + 1] - ht[i], 1e-9)
+        return h[i] + f * (h[i + 1] - h[i])
+
+    step = min(record_s, 5.0)
+    rows_out, no_route = [], []
+    for u, p in plans.items():
+        name = model.value(info[u]["row"], "Branch Name")
+        if p is None:
+            no_route.append({"Unique No": u, "Branch Name": name})
+            continue
+        route, legs, length = p
+        t = delay_s
+        dose = fed = peak = 0.0
+        series = []  # (t, ppm breathed)
+        donned, sr_end = False, -1.0
+        for w, L in legs:
+            dur = L / walk_speed
+            n = max(1, int(math.ceil(dur / step)))
+            dt = dur / n
+            for k in range(n):
+                tm = t + (k + 0.5) * dt
+                c = conc(w, tm)
+                peak = max(peak, c)
+                if self_rescuer_min > 0 and not donned and c > don_ppm:
+                    donned, sr_end = True, tm + 60.0 * self_rescuer_min
+                breathed = 0.0 if donned and tm <= sr_end else c
+                series.append((tm, breathed, dt))
+                dose += breathed * dt / 60.0
+                fed += _fed_co(breathed, dt / 60.0)
+            t += dur
+        # highest 15-minute average breathed (time outside the route counts as clean air)
+        best15, j, acc = 0.0, 0, 0.0
+        for i, (tm, c, dt) in enumerate(series):
+            acc += c * dt
+            while series[j][0] < tm - 900.0:
+                acc -= series[j][1] * series[j][2]
+                j += 1
+            best15 = max(best15, acc / 900.0)
+        rows_out.append({"Unique No": u, "Branch Name": name, "route_m": round(length, 1),
+                         "escape_time_s": round(t, 1), "peak_ppm_on_route": round(peak, 1),
+                         "max_15min_avg_ppm": round(best15, 1), "dose_ppm_min": round(dose, 1),
+                         "fed": round(fed, 3), "over_stel": best15 > stel_ppm,
+                         "over_fed_limit": fed >= fed_limit,
+                         "self_rescuer_used": donned,
+                         "self_rescuer_ran_out": bool(donned and t > sr_end),
+                         "ends_at": "surface" if route and route[-1] == "surface" else "refuge",
+                         "route": route[:40]})
+    rows_out.sort(key=lambda r: (-r["fed"], -r["peak_ppm_on_route"]))
+    out = {"source": source, "gas_m3s": gas_m3s, "delay_s": delay_s,
+           "walk_speed_ms": walk_speed, "stel_ppm": stel_ppm, "fed_limit": fed_limit,
+           "self_rescuer_min": self_rescuer_min,
+           "airways_assessed": len(plans),
+           "exposed": sum(1 for r in rows_out if r["dose_ppm_min"] > 0),
+           "over_stel": sum(1 for r in rows_out if r["over_stel"]),
+           "over_fed_limit": sum(1 for r in rows_out if r["over_fed_limit"]),
+           "self_rescuer_ran_out": sum(1 for r in rows_out if r["self_rescuer_ran_out"]),
+           "no_route": no_route[:limit],
+           "worst": rows_out[:limit],
+           "note": ("experimental: people walk their shortest clear-air route at constant "
+                    "speed, through smoke if it is there (escape_under_smoke finds routes that "
+                    "avoid it); an airway's air is its outlet concentration; refuges are clean; "
+                    "FED is Purser's CO dose for light work (35 000 ppm.min = 1), no CO2 "
+                    "hyperventilation, heat or visibility; STEL is the highest 15-minute "
+                    "average breathed. Steady airflow as escape_under_smoke.")}
+    if fire is not None:
+        out["airflow"] = {"iterations": fire["iterations"], "converged": fire["converged"],
+                          "unsettled_airways": fire["unsettled"][:limit]}
+    return out
+
+
 # ---- fan failure ------------------------------------------------------------------
 
 def running_fans(model: vsm.Model) -> list[str]:

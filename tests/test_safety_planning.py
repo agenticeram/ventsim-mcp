@@ -588,3 +588,31 @@ def test_refuge_capacity(mine_path):
     cut = server.refuge_capacity(mine_path, crew={"3": 12}, blocked=["7"])
     assert cut["to_surface"] == 12 and cut["refuges"] == []
     assert server.refuge_capacity(mine_path, crew={"3": 1}, seats={"5": 3})["not_refuges"] == ["5"]
+
+
+def test_escape_exposure(mine_path):
+    r = server.escape_exposure(mine_path, "4", gas_m3s=0.05)
+    w = {x["Unique No"]: x for x in r["worst"]}
+    # intake side and the refuge side see no gas; the stope and its exhaust do
+    for u in ("1", "2", "3"):
+        assert w[u]["dose_ppm_min"] == 0 and w[u]["fed"] == 0
+    assert w["5"]["dose_ppm_min"] > 0 and w["5"]["route"] == ["6", "surface"]
+    # walks are shorter than 15 minutes: the 15-minute average is the whole dose / 15
+    for x in r["worst"]:
+        assert x["escape_time_s"] < 900
+        assert x["max_15min_avg_ppm"] == pytest.approx(x["dose_ppm_min"] / 15, abs=0.2)
+    assert r["over_stel"] == sum(x["max_15min_avg_ppm"] > 100 for x in r["worst"])
+    # ten times the gas: ten times the dose, FED by Purser's exponent
+    big = server.escape_exposure(mine_path, "4", gas_m3s=0.5)
+    b = {x["Unique No"]: x for x in big["worst"]}
+    assert b["5"]["dose_ppm_min"] == pytest.approx(10 * w["5"]["dose_ppm_min"], rel=1e-3)
+    assert b["5"]["fed"] == pytest.approx(10 ** 1.036 * w["5"]["fed"], rel=0.02)
+    assert big["over_fed_limit"] >= 1
+    # a self-rescuer that lasts the walk takes the dose away; a short one runs out
+    sr = server.escape_exposure(mine_path, "4", gas_m3s=0.5, self_rescuer_min=30)
+    assert sr["exposed"] == 0 and sr["self_rescuer_ran_out"] == 0
+    short = server.escape_exposure(mine_path, "4", gas_m3s=0.5, self_rescuer_min=0.5,
+                                   people=["5"])
+    s5 = short["worst"][0]
+    assert s5["self_rescuer_used"] and s5["self_rescuer_ran_out"]
+    assert 0 < s5["dose_ppm_min"] < b["5"]["dose_ppm_min"]
