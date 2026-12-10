@@ -89,6 +89,7 @@ Ventsim.
 | `export_dxf` | Experimental: airways as DXF LINEs for CAD (needs the optional `ezdxf` package) |
 | `fix_model` | Write a **copy** with the safe fixes: duplicates merged with Pathways, loose ends closed, blocked fans off |
 | `escape_under_smoke` | Experimental: who can still reach the surface or a refuge while smoke/gas spreads in time; trapped airways, time margins, routes the smoke changes |
+| `escape_exposure` | Experimental: CO taken in on the usual escape route while gas spreads: peak, 15-minute average (STEL), ppm.min dose and FED (Purser / ISO 13571), optional self-rescuer |
 | `fan_failure_matrix` | Experimental: N-1 (and N-2) fan contingency: each fan off in turn, airways below their required airflow, losses, reversals, new recirculation |
 | `airflow_requirement` | Airflow each working area needs (diesel, people, blasting re-entry, gas dilution, minimum velocity) against what the model gives it |
 | `methane_check` | Experimental: methane concentration from emitting airways, airways over the limit, dilution airflow and layering number per source |
