@@ -251,3 +251,125 @@ def place_refuges(model: vsm.Model, max_m: float = 1000.0, areas: list[str] | No
             "not_in_model": missing,
             "note": "greedy cover (near the fewest, not proven minimal); walking distance as "
                     "escape_routes; capacity and supply duration not checked"}
+
+
+def _graph(model: vsm.Model, blocked: set[str]):
+    rows, ends = _active(model)
+    imp = impassable_types(model)
+    adj = defaultdict(list)
+    info = {}
+    for r, (a, b) in zip(rows, ends):
+        uid = model.value(r, "Unique No")
+        L = model.num(r, "Length")
+        no_pass = model.value(r, "Resistance Type") in imp or uid in blocked
+        if not no_pass:
+            adj[a].append((b, L))
+            adj[b].append((a, L))
+        info[uid] = (a, b, L, no_pass, bool(_int(model, r, "Branch Flags2") & REFUGE_FLAG2),
+                     model.value(r, "Branch Name"))
+    return rows, ends, adj, info
+
+
+def refuge_capacity(model: vsm.Model, crew: dict[str, float], seats: dict[str, float] | None = None,
+                    default_seats: float = 20.0, supply_h: dict[str, float] | None = None,
+                    default_supply_h: float = 36.0, required_h: float = 36.0,
+                    max_walk_m: float | None = None, blocked: set[str] | None = None) -> dict:
+    """Crew numbers against refuge seats and supply. Everyone in ``crew`` ({airway: people})
+    walks (Ventsim's walking rule, as ``distances``) to the nearest refuge or the surface;
+    a full refuge sends the rest to their next nearest place with room (people nearest a
+    place are seated first). ``supply_h``: hours a refuge supports a full house of seats
+    (oxygen, CO2 scrubbing, water); with fewer people it lasts seats / people times longer
+    (supply scales per person). Returns each refuge's load against seats and hours, and
+    where each crew goes."""
+    blocked = blocked or set()
+    seats = {str(k): float(v) for k, v in (seats or {}).items()}
+    supply_h = {str(k): float(v) for k, v in (supply_h or {}).items()}
+    rows, ends, adj, info = _graph(model, blocked)
+    refuges = [u for u, x in info.items() if x[4] and not x[3]]
+    unknown = sorted(k for k in set(seats) | set(supply_h) if k not in refuges)
+    surf = {n: 0.0 for n in open_nodes(model, rows, ends)}
+    inf = float("inf")
+    places: dict[str, dict[int, float]] = {"surface": _dijkstra(adj, surf)}
+    for u in refuges:
+        a, b, L, *_ = info[u]
+        places[u] = _dijkstra(adj, {a: L / 2, b: L / 2})
+    room = {p: (inf if p == "surface" else seats.get(p, default_seats)) for p in places}
+    missing = sorted(str(u) for u in crew if str(u) not in info)
+    groups = {}
+    options = []
+    for u, n in crew.items():
+        u = str(u)
+        if u not in info or float(n) <= 0:
+            continue
+        a, b, L, no_pass, is_ref, _name = info[u]
+        groups[u] = {"people": float(n), "go": defaultdict(float), "dist": {}}
+        for p, d in places.items():
+            if p == u:
+                x = 0.0
+            elif no_pass:
+                x = inf
+            else:
+                x = min(d.get(a, inf), d.get(b, inf)) + L / 2
+            if x < inf:
+                groups[u]["dist"][p] = x
+                options.append((x, u, p))
+    options.sort()
+    left = {u: g["people"] for u, g in groups.items()}
+    nearest_load: dict[str, float] = defaultdict(float)
+    for u, g in groups.items():
+        if g["dist"]:
+            nearest_load[min(g["dist"], key=g["dist"].get)] += g["people"]
+    for x, u, p in options:
+        take = min(left[u], room[p])
+        if take <= 0:
+            continue
+        groups[u]["go"][p] += take
+        left[u] -= take
+        room[p] -= take
+    load: dict[str, float] = defaultdict(float)
+    for g in groups.values():
+        for p, k in g["go"].items():
+            load[p] += k
+    out_ref = []
+    for u in refuges:
+        s = seats.get(u, default_seats)
+        h_full = supply_h.get(u, default_supply_h)
+        n = load.get(u, 0.0)
+        near = nearest_load.get(u, 0.0)
+        lasts = None if n <= 0 else h_full * s / n
+        out_ref.append({"Unique No": u, "Branch Name": info[u][5], "seats": s,
+                        "people_nearest": round(near, 1), "people_seated": round(n, 1),
+                        "over_seats_if_nearest": round(max(0.0, near - s), 1),
+                        "supply_h": None if lasts is None else round(lasts, 1),
+                        "supply_ok": lasts is None or lasts >= required_h})
+    out_crew = []
+    for u, g in groups.items():
+        dist = g["dist"]
+        near = min(dist, key=dist.get) if dist else None
+        go = [{"to": p, "people": round(k, 1), "walk_m": round(dist[p], 1),
+               "extra_m": round(dist[p] - dist[near], 1)} for p, k in g["go"].items()]
+        go.sort(key=lambda r: r["walk_m"])
+        far = max((r["walk_m"] for r in go), default=None)
+        out_crew.append({"Unique No": u, "Branch Name": info[u][5], "people": g["people"],
+                         "nearest": near, "goes_to": go,
+                         "no_place": round(left[u], 1),
+                         "beyond_max_walk": bool(max_walk_m is not None and far is not None
+                                                 and far > max_walk_m)})
+    out_crew.sort(key=lambda r: (-r["no_place"], -max((x["extra_m"] for x in r["goes_to"]),
+                                                      default=0.0)))
+    return {"people": round(sum(g["people"] for g in groups.values()), 1),
+            "to_surface": round(load.get("surface", 0.0), 1),
+            "in_refuges": round(sum(v for k, v in load.items() if k != "surface"), 1),
+            "no_place": round(sum(left.values()), 1),
+            "refuges": out_ref,
+            "refuges_over_seats_if_nearest": [r["Unique No"] for r in out_ref
+                                              if r["over_seats_if_nearest"] > 0],
+            "refuges_short_of_supply": [r["Unique No"] for r in out_ref if not r["supply_ok"]],
+            "redirected": [c for c in out_crew if any(x["extra_m"] > 0 for x in c["goes_to"])],
+            "beyond_max_walk": [c["Unique No"] for c in out_crew if c["beyond_max_walk"]],
+            "crews": out_crew, "required_h": required_h,
+            "not_in_model": missing, "not_refuges": unknown,
+            "note": "walking distance as escape_routes; the surface takes everyone; a full "
+                    "refuge sends the rest on (nearest first); supply scales with people "
+                    "(seats x supply_h person-hours); walking time and smoke not included "
+                    "(see escape_under_smoke)"}

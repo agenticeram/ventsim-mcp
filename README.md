@@ -44,6 +44,7 @@ Ventsim.
 | `contaminant_source` | Experimental: which airways can explain measured gas readings (upstream source finding) |
 | `escape_routes` | Walking distance from every airway to the surface and to the nearest refuge (Ventsim's own rule), optionally with airways blocked |
 | `place_refuges` | Experimental: fewest new refuge stations (greedy cover) so every airway, or the working places, is within a walking distance of a refuge or the surface |
+| `refuge_capacity` | Experimental: crews against refuge seats and supply hours; overflow sent to the next nearest refuge or the surface |
 | `recirculation_check` | Closed loops in the airflow (fan recirculation and other circulating air) |
 | `contaminant_arrival` | Time for smoke or gas to reach each airway from release points |
 | `heat_airflow_coupled` | Experimental: airflow and heat solved together, natural ventilation follows the air temperature (buoyancy, flow reversal) |

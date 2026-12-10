@@ -560,3 +560,31 @@ def _adj(m):
         adj[a].append((b, m.num(x, "Length")))
         adj[b].append((a, m.num(x, "Length")))
     return adj
+
+
+def test_refuge_capacity(mine_path):
+    from ventsim_mcp import escape
+    m = vsm.parse(mine_path)
+    d = escape.distances(m)
+    # airway 3 starts at the foot of shaft 1, beside the refuge bay 7: nearest place is 7
+    assert d["3"]["to_refuge"] < d["3"]["to_surface"]
+    r = server.refuge_capacity(mine_path, crew={"3": 12, "1": 0, "99": 3}, seats={"7": 8},
+                               supply_h={"7": 24}, required_h=30)
+    ref = {x["Unique No"]: x for x in r["refuges"]}
+    assert ref["7"]["people_nearest"] == 12 and ref["7"]["over_seats_if_nearest"] == 4
+    assert ref["7"]["people_seated"] == 8
+    assert ref["7"]["supply_h"] == 24 and not ref["7"]["supply_ok"]
+    assert r["to_surface"] == 4 and r["no_place"] == 0 and r["not_in_model"] == ["99"]
+    c = r["crews"][0]
+    assert c["Unique No"] == "3" and c["nearest"] == "7"
+    over = [g for g in c["goes_to"] if g["to"] == "surface"][0]
+    assert over["people"] == 4 and over["extra_m"] > 0
+    assert r["redirected"][0]["Unique No"] == "3"
+    # fewer people: the same supply lasts longer in proportion
+    few = server.refuge_capacity(mine_path, crew={"3": 4}, seats={"7": 8}, supply_h={"7": 24},
+                                 required_h=30)
+    assert few["refuges"][0]["supply_h"] == 48 and few["refuges"][0]["supply_ok"]
+    # refuge bay walled off: everyone goes to the surface
+    cut = server.refuge_capacity(mine_path, crew={"3": 12}, blocked=["7"])
+    assert cut["to_surface"] == 12 and cut["refuges"] == []
+    assert server.refuge_capacity(mine_path, crew={"3": 1}, seats={"5": 3})["not_refuges"] == ["5"]
