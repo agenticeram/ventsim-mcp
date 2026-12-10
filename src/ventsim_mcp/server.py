@@ -1111,6 +1111,27 @@ def place_refuges(path: str, max_walk_m: float = 1000.0, areas: list[str] | None
 
 
 @mcp.tool()
+def refuge_capacity(path: str, crew: dict[str, float], seats: dict[str, float] | None = None,
+                    default_seats: float = 20.0, supply_h: dict[str, float] | None = None,
+                    default_supply_h: float = 36.0, required_h: float = 36.0,
+                    max_walk_m: float | None = None, blocked: list[str] | None = None,
+                    stage: int | None = None) -> dict:
+    """EXPERIMENTAL. Do the refuges hold the crews? crew: {airway Unique No: people working
+    there}. Everyone walks (as escape_routes) to the nearest refuge or the surface; when a
+    refuge is full the rest go on to their next nearest place with room (people nearest a
+    place are seated first). seats / supply_h per refuge Unique No (defaults default_seats,
+    default_supply_h = hours of oxygen, CO2 scrubbing and water for a full house); with
+    fewer people the supply lasts longer in proportion. Returns each refuge's people
+    against seats and hours of supply (checked against required_h), the refuges that would
+    overflow if everyone went to the nearest one, the crews sent farther and how much
+    farther, and anyone with no place. blocked: airways that cannot be walked (a fire)."""
+    return escape.refuge_capacity(_load(path, stage), {str(k): float(v) for k, v in crew.items()},
+                                  seats, float(default_seats), supply_h, float(default_supply_h),
+                                  float(required_h), None if max_walk_m is None else float(max_walk_m),
+                                  {str(u) for u in (blocked or [])})
+
+
+@mcp.tool()
 def recirculation_check(path: str, resistance_scale: dict[str, float] | None = None,
                         fans_off: list[str] | None = None, fan_speed: dict[str, float] | None = None,
                         airflow: str = "saved", min_flow: float = 0.1) -> dict:
