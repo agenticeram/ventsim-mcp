@@ -121,6 +121,11 @@ next nearest place with room (part of #103; exposure along the route still open)
 `escape_exposure`: gas breathed on the shortest escape route while it spreads: peak,
 15-minute average against STEL, ppm.min dose, CO FED, self-rescuer duration (rest of #103).
 
+### 0.30: life-of-mine stages
+
+`stage_compare`: every stage solved from its inputs; intake, fan duty on the curve, fan
+power and yearly cost, stages short of the required airflow, reversals between stages (#102).
+
 ### Backlog
 
 | Issue | Task | Area |
