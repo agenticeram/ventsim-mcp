@@ -1063,6 +1063,25 @@ def list_stages(path: str) -> dict:
 
 
 @mcp.tool()
+def stage_compare(path: str, required_airflow: dict[str, float] | None = None,
+                  stages: list[int] | None = None, price_per_kwh: float | None = None,
+                  hours_per_year: float = 8760.0, compressible: bool = False,
+                  reversal_min_m3s: float = 1.0) -> dict:
+    """EXPERIMENTAL. Life-of-mine check: solve every stage (or 'stages') from its inputs and
+    compare them stage by stage: intake airflow, each fan's airflow and where it runs on its
+    curve, fan shaft power (from the curves and saved efficiency) and its yearly cost at
+    'price_per_kwh', and against the previous stage the change in intake and power, airways
+    added or removed and airways whose airflow reverses (both flows >= reversal_min_m3s).
+    required_airflow = {stage: m3/s} the intake each stage needs (e.g. airflow_requirement);
+    stages below it are flagged 'short'. Other flags: fans_off_curve, not_converged,
+    no_running_fans. The saved stage also gets 'vs_saved_error'. Heat and natural
+    ventilation are not modelled (as simulate_airflow)."""
+    from . import stages as st
+    return st.compare(_load(path), required_airflow, stages, price_per_kwh, hours_per_year,
+                      compressible, reversal_min_m3s)
+
+
+@mcp.tool()
 def escape_routes(path: str, unique_no: str | None = None, blocked: list[str] | None = None,
                   stage: int | None = None, limit: int = 30) -> dict:
     """Walking distance from each airway to the surface and to the nearest refuge (or the

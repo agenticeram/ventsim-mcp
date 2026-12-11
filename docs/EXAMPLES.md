@@ -13,6 +13,7 @@ experimental in the README return a `note` that says what they leave out.
 | `get_airway` | "Show every field of airway 412 in north.vsm." |
 | `list_fans` | "Which fans are in north.vsm and what curves do they use?" |
 | `list_stages` | "Which stages does north.vsm have, and which one was simulated?" |
+| `stage_compare` | "Run every stage of north.vsm; which stage needs more than 250 m3/s and does the fan keep up?" |
 | `hvac_layout` | "Read the rooms and doors of HVACDemo.vsm." |
 | `export_csv` | "Export the airway table of north.vsm to CSV." |
 | `compare_models` | "What changed between north.vsm and north_v2.vsm?" |
